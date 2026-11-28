@@ -59,19 +59,34 @@ def ingest_file(path: str):
 
 
 def ingest_sql(url: str, table: str | None = None, query: str | None = None):
-    from sqlalchemy import create_engine, text
+    from sqlalchemy import MetaData, Table, create_engine, select, text
 
     if (table is None) == (query is None):
         raise ValueError("Chỉ truyền một trong hai: table hoặc query")
     if table is not None:
-        if not re.fullmatch(r"[\w.]+", table):
+        if not re.fullmatch(r"\w+(?:\.\w+)?", table):
             raise ValueError("Tên bảng không hợp lệ")
-        query = f"SELECT * FROM {table}"
-    if not query.lstrip().lower().startswith("select"):
-        raise ValueError("Chỉ cho phép câu lệnh SELECT")
     engine = create_engine(url)
-    with engine.connect() as conn:
-        df = pd.read_sql(text(query), conn)
-    df = df.astype("string")
-    safe_url = engine.url.render_as_string(hide_password=True)
-    return _store(df, f"{safe_url} :: {query}", "sql")
+    try:
+        if table is not None:
+            parts = table.split(".", 1)
+            schema, table_name = (parts[0], parts[1]) if len(parts) == 2 else (None, parts[0])
+            metadata = MetaData()
+            reflected = Table(table_name, metadata, schema=schema, autoload_with=engine)
+            statement = select(reflected)
+            kind, source_detail = "sql_table", f"table={table}"
+        else:
+            statement_text = query.strip()
+            if statement_text.endswith(";"):
+                statement_text = statement_text[:-1].rstrip()
+            if not re.match(r"(?is)^select\b", statement_text) or ";" in statement_text:
+                raise ValueError("Chỉ cho phép một câu lệnh SELECT")
+            statement = text(statement_text)
+            kind, source_detail = "sql_query", "query=SELECT"
+        with engine.connect() as conn:
+            df = pd.read_sql(statement, conn)
+        df = df.astype("string")
+        # Never persist credentials, connection parameters or arbitrary SQL text/literals.
+        return _store(df, f"sqlalchemy:{engine.url.get_backend_name()} :: {source_detail}", kind)
+    finally:
+        engine.dispose()

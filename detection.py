@@ -150,14 +150,16 @@ def detect(df: pd.DataFrame, ner: NerDetector | None = None) -> list[dict]:
                 hits = [{"type": sh[0], "scope": "column", "score": sh[1], "method": sh[2]}]
 
         if not hits and is_text and ner is not None and not re.search(NER_SKIP, col) and s.nunique() / len(s) >= NER_MIN_UNIQUE:
-            vals = sample.astype(str).head(50)
+            # Score distinct values so repeated rows do not make one name dominate
+            # the entity mix or waste calls to the NLP engine.
+            vals = sample.astype(str).drop_duplicates().head(50)
             counts = {}
             for v in vals:
                 for e in ner.entities(v):
                     counts[e] = counts.get(e, 0) + 1
             if counts:
                 ent, c = max(counts.items(), key=lambda kv: kv[1])
-                if c / len(vals) >= NER_THRESHOLD:
+                if len(vals) and c / len(vals) >= NER_THRESHOLD and ent in NER_TO_TYPE:
                     hits = [{
                         "type": NER_TO_TYPE[ent],
                         "scope": "column",

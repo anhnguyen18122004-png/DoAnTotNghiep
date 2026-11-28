@@ -15,8 +15,9 @@ from cleaning import clean_and_standardize, save_silver
 from config import GOLD, OUTPUT
 from detection import detect, load_ner
 from evaluation import evaluate, save_gold
-from ingestion import ingest_file
+from ingestion import ingest_file, ingest_sql
 from ml_experiment import run_privacy_utility_experiment
+from schema_scan import scan_sql_schema
 
 app = FastAPI(title="PII Anonymization Pipeline", version="1.1.0")
 ALLOWED_EXTENSIONS = {".csv", ".tsv", ".xlsx", ".xls"}
@@ -65,6 +66,25 @@ def _split_columns(value: str) -> list[str] | None:
 def _run_pipeline(path: Path, use_ner: bool, quasi_identifiers: str = "",
                   sensitive_attributes: str = "", utility_target: str = "") -> dict:
     raw, batch_dir = ingest_file(str(path))
+    return _process_ingested(raw, batch_dir, use_ner, quasi_identifiers,
+                             sensitive_attributes, utility_target)
+
+
+def _run_sql_pipeline(db_url: str, table: str, query: str, use_ner: bool,
+                      quasi_identifiers: str = "", sensitive_attributes: str = "",
+                      utility_target: str = "") -> dict:
+    if bool(table.strip()) == bool(query.strip()):
+        raise ValueError("Cần truyền đúng một trong table hoặc query")
+    schema_report = scan_sql_schema(db_url)
+    raw, batch_dir = ingest_sql(db_url, table=table.strip() or None,
+                                query=query.strip() or None)
+    return _process_ingested(raw, batch_dir, use_ner, quasi_identifiers,
+                             sensitive_attributes, utility_target, schema_report)
+
+
+def _process_ingested(raw, batch_dir, use_ner: bool, quasi_identifiers: str = "",
+                      sensitive_attributes: str = "", utility_target: str = "",
+                      schema_report: dict | None = None) -> dict:
     silver, cleaning_report = clean_and_standardize(raw)
     save_silver(silver, cleaning_report, batch_dir)
     findings = detect(silver, load_ner() if use_ner else None)
@@ -84,6 +104,11 @@ def _run_pipeline(path: Path, use_ner: bool, quasi_identifiers: str = "",
     anonymized.to_csv(output_dir / "anonymized.csv", index=False, encoding="utf-8-sig")
     artifacts = {"batch_id": batch_dir.name, "detection": findings,
                  "anonymization": applied, "cleaning": cleaning_report, "evaluation": evaluation}
+    if schema_report is not None:
+        artifacts["database_schema"] = schema_report
+        (output_dir / "schema_scan.json").write_text(
+            json.dumps(schema_report, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
     (output_dir / "report.json").write_text(json.dumps(artifacts, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
     (output_dir / "detection.json").write_text(json.dumps(findings, ensure_ascii=False, indent=2), encoding="utf-8")
     (output_dir / "anonymization.json").write_text(json.dumps(applied, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -94,12 +119,14 @@ def _run_pipeline(path: Path, use_ner: bool, quasi_identifiers: str = "",
         "batch_id": batch_dir.name, "rows_in": len(raw), "rows_out": len(anonymized),
         "duplicates_removed": cleaning_report["duplicates_removed"], "findings": findings,
         "evaluation": evaluation, "ml_privacy_utility": ml_report,
+        "database_schema": schema_report,
         "downloads": {
             "CSV đã ẩn danh": f"/download/{batch_dir.name}/anonymized.csv",
             "Báo cáo tổng hợp JSON": f"/download/{batch_dir.name}/report.json",
             "Kết quả phát hiện JSON": f"/download/{batch_dir.name}/detection.json",
             "Kết quả ẩn danh hóa JSON": f"/download/{batch_dir.name}/anonymization.json",
             "Báo cáo Evaluation JSON": f"/download/{batch_dir.name}/evaluation.json",
+            **({"Quét schema SQL JSON": f"/download/{batch_dir.name}/schema_scan.json"} if schema_report is not None else {}),
             **({"Báo cáo ML privacy–utility JSON": f"/download/{batch_dir.name}/ml_experiment.json"} if ml_report is not None else {}),
             "Gold Layer Parquet": f"/download/{batch_dir.name}/gold.parquet",
         },
@@ -143,11 +170,38 @@ async def process_upload(file: UploadFile = File(...), use_ner: bool = Form(Fals
         await file.close()
 
 
+@app.post("/api/sql/scan")
+async def scan_database(db_url: str = Form(...), schema: str = Form("")):
+    """Inspect table/column metadata only; no table rows are read or persisted."""
+    try:
+        return await run_in_threadpool(scan_sql_schema, db_url, schema.strip() or None)
+    except Exception as exc:
+        raise HTTPException(400, f"Không quét được schema: {type(exc).__name__}: {exc}") from exc
+
+
+@app.post("/api/sql/process")
+async def process_database(db_url: str = Form(...), table: str = Form(""),
+                           query: str = Form(""), use_ner: bool = Form(False),
+                           quasi_identifiers: str = Form(""),
+                           sensitive_attributes: str = Form(""),
+                           utility_target: str = Form("")):
+    """Read one SQL table/query and run the same Bronze-to-ML backend as file input."""
+    try:
+        return await run_in_threadpool(
+            _run_sql_pipeline, db_url, table, query, use_ner,
+            quasi_identifiers, sensitive_attributes, utility_target,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(500, f"Pipeline SQL gặp lỗi: {type(exc).__name__}: {exc}") from exc
+
+
 @app.get("/download/{batch_id}/{name}")
 def download(batch_id: str, name: str):
     if not re.fullmatch(r"\d{8}_\d{6}(?:_\d{6})?", batch_id):
         raise HTTPException(404, "Không tìm thấy kết quả.")
-    allowed = {"anonymized.csv", "report.json", "detection.json", "anonymization.json", "evaluation.json", "ml_experiment.json", "gold.parquet"}
+    allowed = {"anonymized.csv", "report.json", "detection.json", "anonymization.json", "evaluation.json", "ml_experiment.json", "schema_scan.json", "gold.parquet"}
     if name not in allowed:
         raise HTTPException(404, "Không tìm thấy kết quả.")
     root = GOLD if name == "gold.parquet" else OUTPUT
