@@ -69,6 +69,10 @@ def clean_and_standardize(df: pd.DataFrame):
     df = df.drop_duplicates().reset_index(drop=True)
     report["duplicates_removed"] = n - len(df)
 
+    for c in df.columns:
+        if re.search(r"(^|_)(cccd|so_cccd|can_cuoc)($|_)", c):
+            df[c] = df[c].map(lambda v: v.zfill(12) if isinstance(v, str) and v.isdigit() and 10 <= len(v) < 12 else v)
+
     skip_numeric = set()
     for c in df.columns:
         s = df[c]
