@@ -44,6 +44,16 @@ def _phone(v: str) -> str:
     return d
 
 
+ISO_RE = re.compile(r"^\d{4}-\d{1,2}-\d{1,2}$")
+
+
+def _parse_dates(s: pd.Series) -> pd.Series:
+    iso = s.str.match(ISO_RE).fillna(False).astype(bool)
+    a = pd.to_datetime(s.where(iso), format="%Y-%m-%d", errors="coerce")
+    b = pd.to_datetime(s.where(~iso), dayfirst=True, errors="coerce", format="mixed")
+    return a.fillna(b)
+
+
 def _ratio(s: pd.Series, fn) -> float:
     nn = s.dropna()
     return 0.0 if nn.empty else nn.map(fn).mean()
@@ -99,7 +109,7 @@ def clean_and_standardize(df: pd.DataFrame):
         if s.empty:
             continue
         if _ratio(df[c], lambda v: bool(DATE_RE.match(v))) >= 0.8:
-            parsed = pd.to_datetime(df[c], dayfirst=True, errors="coerce", format="mixed")
+            parsed = _parse_dates(df[c])
             report["invalid"][c] = int(parsed.isna().sum() - df[c].isna().sum())
             df[c] = parsed
             report["standardized"][c] = "date"
