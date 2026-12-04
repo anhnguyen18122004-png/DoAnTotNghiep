@@ -20,6 +20,8 @@ from ml_experiment import run_privacy_utility_experiment
 from schema_scan import scan_sql_schema
 
 app = FastAPI(title="PII Anonymization Pipeline", version="1.1.0")
+from api_risk import router as risk_router
+app.include_router(risk_router)
 ALLOWED_EXTENSIONS = {".csv", ".tsv", ".xlsx", ".xls"}
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 

@@ -59,3 +59,26 @@ Biến môi trường PII_TOKEN_KEY đặt khóa cho tokenization.
 ## Kiểm thử
 
     pytest -q
+
+
+## Thực nghiệm và biểu đồ
+
+Chạy toàn bộ luồng thực nghiệm trên một bộ dữ liệu và xuất bảng kết quả:
+
+    python run_all.py --file <tệp>.csv --qi age gender --sa <cột nhạy cảm> --numeric age billing_amount
+
+Kết quả: data/gold/<tên tệp>/summary/summary.md (6 bảng Markdown) và summary.json.
+
+Vẽ 6 biểu đồ từ kết quả trên:
+
+    python make_charts.py --name <tên tệp>
+
+Ảnh nằm trong data/gold/<tên tệp>/summary/charts/.
+
+## Đánh giá rủi ro qua API
+
+POST /api/risk nhận tệp CSV hoặc Excel kèm các trường qi (cột định danh gián tiếp, cách nhau bằng dấu phẩy), sa (cột nhạy cảm), age_band, no_ner; trả về mức rủi ro, k-anonymity và kết quả tấn công mô phỏng trước và sau ẩn danh.
+
+## Kiểm thử
+
+    pytest -q

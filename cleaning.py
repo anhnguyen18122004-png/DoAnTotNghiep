@@ -54,8 +54,13 @@ def _parse_dates(s: pd.Series) -> pd.Series:
     return a.fillna(b)
 
 
+RATIO_SAMPLE = 2000
+
+
 def _ratio(s: pd.Series, fn) -> float:
     nn = s.dropna()
+    if len(nn) > RATIO_SAMPLE:
+        nn = nn.sample(RATIO_SAMPLE, random_state=0)
     return 0.0 if nn.empty else nn.map(fn).mean()
 
 
