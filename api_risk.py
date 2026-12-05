@@ -29,6 +29,7 @@ def _summary(df, qi, sa, unmasked, seed):
         "pct_unique": k["pct_unique"],
         "pct_k_ge_5": k["pct_k_ge_5"],
         "attack_success": v["attack_success"],
+        "attack_method_note": d["attack_method_note"],
         "monotonic": v["monotonic"],
     }
 

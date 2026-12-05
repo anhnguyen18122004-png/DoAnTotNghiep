@@ -70,7 +70,13 @@ def main():
     if schema_report is not None:
         evaluation["database_schema"] = schema_report
     if args.utility_target:
-        evaluation["ml_privacy_utility"] = run_privacy_utility_experiment(silver, anonymized, args.utility_target, seed=args.seed or 42)
+        excluded_identifiers = {f["column"] for f in findings}
+        if args.utility_target in excluded_identifiers:
+            raise ValueError("Cannot use a detected PII column as the ML target")
+        evaluation["ml_privacy_utility"] = run_privacy_utility_experiment(
+            silver, anonymized, args.utility_target, seed=args.seed or 42,
+            excluded_columns=excluded_identifiers,
+        )
     gold_dir = save_gold(anonymized, batch_dir.name, evaluation)
 
     out = OUTPUT / batch_dir.name

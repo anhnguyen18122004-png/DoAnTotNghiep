@@ -112,7 +112,7 @@ def privacy_metrics(df: pd.DataFrame, findings: list[dict], qi_cols: list[str], 
         "sensitive_attribute_homogeneity_rate": _safe_float(homogeneity),
         "risk_score": _safe_float(score),
         "risk_label": label,
-        "risk_method": "transparent weighted heuristic; not a trained or calibrated model",
+        "risk_method": "weighted dataset-level screening heuristic (0-100); complementary to risk.py's record-level equivalence-class assessment; not trained or calibrated",
         "risk_components": components,
     }
 

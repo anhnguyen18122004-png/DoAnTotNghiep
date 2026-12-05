@@ -6,11 +6,13 @@ import secrets
 import tempfile
 from pathlib import Path
 
+import pandas as pd
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from starlette.concurrency import run_in_threadpool
 
-from anonymization import anonymize
+from anonymization import anonymize, tokenize
 from cleaning import clean_and_standardize, save_silver
 from config import GOLD, OUTPUT
 from detection import detect, load_ner
@@ -40,7 +42,8 @@ li{margin:7px 0}a{color:#1769aa}table{border-collapse:collapse;width:100%;margin
 <label><input type="checkbox" name="use_ner" value="true"> Thử dùng NER (nếu model đã cài)</label><span></span>
 <label>Quasi-identifiers (tùy chọn, cách nhau bằng dấu phẩy)<input type="text" name="quasi_identifiers" placeholder="age, gender, address"></label>
 <label>Sensitive attributes (tùy chọn)<input type="text" name="sensitive_attributes" placeholder="diagnosis, salary"></label>
-<label class="full">Nhãn phân loại để thử nghiệm privacy–utility (tùy chọn)<input type="text" name="utility_target" placeholder="medical_condition"></label>
+<label class="full">Patient ID source column (optional)<input type="text" name="patient_id_column" placeholder="patient_id or ma_bn"></label>
+<label class="full">Privacy-utility target<input type="text" name="utility_target" placeholder="medical_condition"></label>
 <button id="submit" class="full">Xử lý tệp</button></form>
 <p class="muted">Tối đa 50 MB mỗi tệp. Kết quả đánh giá là chỉ báo heuristic, không thay thế đánh giá bảo mật hoặc kiểm định khoa học.</p><section id="result" aria-live="polite"></section>
 </main><script>
@@ -52,6 +55,7 @@ const box=el('div');box.append(el('h2','Kết quả xử lý','success'));box.ap
 const before=d.evaluation.privacy_before, after=d.evaluation.privacy_after;
 box.append(el('p',`Privacy risk heuristic: ${before.risk_score ?? 'N/A'} (${before.risk_label}) → ${after.risk_score ?? 'N/A'} (${after.risk_label}); k-anonymity: ${before.k_anonymity ?? 'N/A'} → ${after.k_anonymity ?? 'N/A'}.`));
 box.append(el('p',`Quasi-identifiers dùng để tính: ${before.quasi_identifier_columns.join(', ') || 'chưa xác định'}.`,'muted'));
+if(d.patient_token_note){box.append(el('p',d.patient_token_note,'muted'));}
 if(d.ml_privacy_utility){box.append(el('h3',`Privacy–utility: ${d.ml_privacy_utility.target_column}`));const mt=el('table'),mh=el('tr');['Mô hình','F1 trước','F1 sau','ROC-AUC trước','ROC-AUC sau'].forEach(v=>mh.append(el('th',v)));mt.append(mh);Object.entries(d.ml_privacy_utility.models).forEach(([name,v])=>{const tr=el('tr');const a=v.before||{},b=v.after||{};[name,a.f1_weighted??v.reason??'—',b.f1_weighted??'—',a.roc_auc??'—',b.roc_auc??'—'].forEach(x=>tr.append(el('td',String(x))));mt.append(tr)});box.append(mt)}
 box.append(el('h3','Các trường được phát hiện'));const table=el('table'),thead=el('tr');['Cột','Loại PII','Phương pháp','Điểm'].forEach(v=>thead.append(el('th',v)));table.append(thead);
 d.findings.forEach(f=>{const tr=el('tr');[f.column,f.type,f.method,String(f.score)].forEach(v=>tr.append(el('td',v)));table.append(tr)});if(!d.findings.length)box.append(el('p','Không phát hiện trường PII theo cấu hình hiện tại.'));else box.append(table);
@@ -66,37 +70,61 @@ def _split_columns(value: str) -> list[str] | None:
 
 
 def _run_pipeline(path: Path, use_ner: bool, quasi_identifiers: str = "",
-                  sensitive_attributes: str = "", utility_target: str = "") -> dict:
+                  sensitive_attributes: str = "", utility_target: str = "",
+                  patient_id_column: str = "") -> dict:
     raw, batch_dir = ingest_file(str(path))
     return _process_ingested(raw, batch_dir, use_ner, quasi_identifiers,
-                             sensitive_attributes, utility_target)
+                             sensitive_attributes, utility_target,
+                             patient_id_column=patient_id_column)
 
 
 def _run_sql_pipeline(db_url: str, table: str, query: str, use_ner: bool,
                       quasi_identifiers: str = "", sensitive_attributes: str = "",
-                      utility_target: str = "") -> dict:
+                      utility_target: str = "", patient_id_column: str = "") -> dict:
     if bool(table.strip()) == bool(query.strip()):
         raise ValueError("Cần truyền đúng một trong table hoặc query")
     schema_report = scan_sql_schema(db_url)
     raw, batch_dir = ingest_sql(db_url, table=table.strip() or None,
                                 query=query.strip() or None)
     return _process_ingested(raw, batch_dir, use_ner, quasi_identifiers,
-                             sensitive_attributes, utility_target, schema_report)
+                             sensitive_attributes, utility_target, schema_report,
+                             patient_id_column=patient_id_column)
 
 
 def _process_ingested(raw, batch_dir, use_ner: bool, quasi_identifiers: str = "",
                       sensitive_attributes: str = "", utility_target: str = "",
-                      schema_report: dict | None = None) -> dict:
+                      schema_report: dict | None = None,
+                      patient_id_column: str = "") -> dict:
     silver, cleaning_report = clean_and_standardize(raw)
     save_silver(silver, cleaning_report, batch_dir)
     findings = detect(silver, load_ner() if use_ner else None)
     key = os.environ.get("PII_TOKEN_KEY", "").encode() or secrets.token_bytes(32)
+    patient_id_column = patient_id_column.strip()
+    if patient_id_column and patient_id_column not in silver.columns:
+        raise ValueError(f"Patient ID column not found: {patient_id_column}")
+    if patient_id_column and "patient_token" in silver.columns:
+        raise ValueError("Input already contains patient_token; rename it or select another source column")
+    if patient_id_column and not any(f["column"] == patient_id_column for f in findings):
+        findings.append({"column": patient_id_column, "type": "ID", "scope": "column", "score": 1.0, "method": "selected_patient_id"})
     anonymized, applied = anonymize(silver, findings, key)
+    if patient_id_column:
+        source_ids = silver[patient_id_column]
+        anonymized["patient_token"] = source_ids.map(
+            lambda value: tokenize(str(value).strip(), key, prefix="BN") if pd.notna(value) and str(value).strip() else pd.NA
+        )
+        applied.append({"column": patient_id_column, "type": "PATIENT_ID", "method": "HMAC tokenization", "output_column": "patient_token"})
     transformed = {x["column"] for x in applied}
     remaining_findings = [f for f in detect(anonymized, None) if f["column"] not in transformed]
     evaluation = evaluate(silver, anonymized, findings, remaining_findings,
                           _split_columns(quasi_identifiers), _split_columns(sensitive_attributes))
-    ml_report = run_privacy_utility_experiment(silver, anonymized, utility_target) if utility_target.strip() else None
+    ml_excluded = {f["column"] for f in findings}
+    if patient_id_column:
+        ml_excluded.add(patient_id_column)
+    if utility_target.strip() in ml_excluded:
+        raise ValueError("Cannot use a PII or identifier column as the ML target; select a non-identifying outcome")
+    ml_report = run_privacy_utility_experiment(
+        silver, anonymized, utility_target, excluded_columns=ml_excluded | {"patient_token"}
+    ) if utility_target.strip() else None
     if ml_report is not None:
         evaluation["ml_privacy_utility"] = ml_report
     save_gold(anonymized, batch_dir.name, evaluation)
@@ -122,6 +150,13 @@ def _process_ingested(raw, batch_dir, use_ner: bool, quasi_identifiers: str = ""
         "duplicates_removed": cleaning_report["duplicates_removed"], "findings": findings,
         "evaluation": evaluation, "ml_privacy_utility": ml_report,
         "database_schema": schema_report,
+        "patient_token": {"column": "patient_token", "source_column": patient_id_column} if patient_id_column else None,
+        "token_stable_across_runs": bool(patient_id_column and os.environ.get("PII_TOKEN_KEY")),
+        "patient_token_note": (
+            "Token is stable across runs when the same PII_TOKEN_KEY is configured."
+            if patient_id_column and os.environ.get("PII_TOKEN_KEY")
+            else "PII_TOKEN_KEY is unset: tokens are stable only for this run. Configure the same secret key to link tokens across runs."
+        ) if patient_id_column else None,
         "downloads": {
             "CSV đã ẩn danh": f"/download/{batch_dir.name}/anonymized.csv",
             "Báo cáo tổng hợp JSON": f"/download/{batch_dir.name}/report.json",
@@ -143,7 +178,7 @@ def home():
 @app.post("/api/process")
 async def process_upload(file: UploadFile = File(...), use_ner: bool = Form(False),
                         quasi_identifiers: str = Form(""), sensitive_attributes: str = Form(""),
-                        utility_target: str = Form("")):
+                        utility_target: str = Form(""), patient_id_column: str = Form("")):
     filename = (file.filename or "upload").replace("\\", "/").split("/")[-1]
     suffix = Path(filename).suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
@@ -161,7 +196,7 @@ async def process_upload(file: UploadFile = File(...), use_ner: bool = Form(Fals
                     dst.write(chunk)
             if size == 0:
                 raise HTTPException(400, "Tệp tải lên đang trống.")
-            return await run_in_threadpool(_run_pipeline, source, use_ner, quasi_identifiers, sensitive_attributes, utility_target)
+            return await run_in_threadpool(_run_pipeline, source, use_ner, quasi_identifiers, sensitive_attributes, utility_target, patient_id_column)
     except HTTPException:
         raise
     except ValueError as exc:
@@ -186,12 +221,12 @@ async def process_database(db_url: str = Form(...), table: str = Form(""),
                            query: str = Form(""), use_ner: bool = Form(False),
                            quasi_identifiers: str = Form(""),
                            sensitive_attributes: str = Form(""),
-                           utility_target: str = Form("")):
+                           utility_target: str = Form(""), patient_id_column: str = Form("")):
     """Read one SQL table/query and run the same Bronze-to-ML backend as file input."""
     try:
         return await run_in_threadpool(
             _run_sql_pipeline, db_url, table, query, use_ner,
-            quasi_identifiers, sensitive_attributes, utility_target,
+            quasi_identifiers, sensitive_attributes, utility_target, patient_id_column,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc

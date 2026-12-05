@@ -50,10 +50,15 @@ def dataset_risk(scored, n_pii_unmasked=0):
         level = "Trung bình"
     else:
         level = "Thấp"
-    return {"level": level, "avg_risk": round(avg, 4), "distribution": dist, "n_pii_unmasked": int(n_pii_unmasked)}
+    return {
+        "level": level, "avg_risk": round(avg, 4), "distribution": dist,
+        "n_pii_unmasked": int(n_pii_unmasked),
+        "attack_method_note": "simulate_attack is a toy stochastic heuristic with per-record hit probability 1/class_size; it is not an empirical re-identification attack or evidence of attack resistance",
+    }
 
 
 def simulate_attack(scored, n_rounds=20, seed=0):
+    """Toy heuristic: sample a hit with probability 1/class_size; not re-identification."""
     rng = np.random.default_rng(seed)
     p = scored["risk"].to_numpy()
     hit = (rng.random((n_rounds, len(p))) < p).mean(axis=0)

@@ -32,8 +32,12 @@ def process(path, out_dir, key, ner, seed, quasi_identifiers=None,
     evaluation = evaluate(silver, anon, findings, remaining,
                           quasi_identifiers, sensitive_columns)
     if utility_target:
+        excluded_identifiers = {f["column"] for f in findings}
+        if utility_target in excluded_identifiers:
+            raise ValueError("Cannot use a detected PII column as the ML target")
         evaluation["ml_privacy_utility"] = run_privacy_utility_experiment(
-            silver, anon, utility_target, seed=seed or 42
+            silver, anon, utility_target, seed=seed or 42,
+            excluded_columns=excluded_identifiers,
         )
     save_gold(anon, batch_dir.name, evaluation)
 

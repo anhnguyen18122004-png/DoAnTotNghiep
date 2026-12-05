@@ -12,7 +12,7 @@ PATTERNS = {
 }
 
 NAME_HINTS = {
-    "PERSON": r"(^|_)(ho_ten|ho_va_ten|hoten|full_?name|name|doctor|bac_si|surname|last_?name|first_?name|ten_khach_hang|ten_kh|ten)($|_)",
+    "PERSON": r"(^|_)(ho_ten|ho_va_ten|ho_va_ten_benh_nhan|hoten|full_?name|name|doctor|bac_si|surname|last_?name|first_?name|ten_khach_hang|ten_kh|ten_benh_nhan|benh_nhan|patient|ten)($|_)",
     "ID": r"(^|_)(customer_?id|patient_id|employee_?id|user_?id|ma_kh|ma_bn|ma_nv)($|_)",
     "ADDRESS": r"(^|_)(dia_chi|address|addr|noi_o|que_quan|thuong_tru)($|_)",
     "DOB": r"(ngay_sinh|dob|birth)",

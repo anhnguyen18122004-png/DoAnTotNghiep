@@ -86,16 +86,18 @@ def _metrics(model, x_test, y_test, classes):
 
 def run_privacy_utility_experiment(before: pd.DataFrame, after: pd.DataFrame,
                                    target_column: str, seed: int = 42,
-                                   max_rows: int = 20000, test_size: float = 0.2) -> dict:
+                                   max_rows: int = 20000, test_size: float = 0.2,
+                                   excluded_columns: set[str] | None = None) -> dict:
     """Compare predictive utility on a shared stratified split.
 
     The target must remain unchanged by anonymization. High-cardinality categorical
     features are grouped by OneHotEncoder to keep memory use bounded.
     """
     if target_column not in before or target_column not in after:
-        raise ValueError(f"Target column '{target_column}' was not found")
-    if list(before.columns) != list(after.columns):
-        raise ValueError("Before/after tables must have matching columns")
+        raise ValueError(f"Target column '{target_column}' must exist in both versions")
+    excluded = set(excluded_columns or ()) | {"patient_token"}
+    if target_column in excluded:
+        raise ValueError("A PII or identifier column cannot be used as the ML target")
     target_before = before[target_column].astype("string")
     target_after = after[target_column].astype("string")
     valid = target_before.notna() & target_after.notna()
@@ -122,7 +124,8 @@ def run_privacy_utility_experiment(before: pd.DataFrame, after: pd.DataFrame,
     y = np.full(len(before), -1, dtype=int)
     y[valid_indices] = encoder.transform(target_before.iloc[valid_indices].astype(str))
     y_train, y_test = y[train_idx], y[test_idx]
-    features = [c for c in before.columns if c != target_column]
+    features = [c for c in before.columns.intersection(after.columns)
+                if c != target_column and c not in excluded]
     if not features:
         raise ValueError("No feature columns remain after removing the target")
     x_before = before.loc[:, features].copy()
@@ -159,6 +162,7 @@ def run_privacy_utility_experiment(before: pd.DataFrame, after: pd.DataFrame,
         "rows_used": int(len(indices)), "train_rows": int(len(train_idx)),
         "test_rows": int(len(test_idx)), "seed": seed, "test_size": test_size,
         "feature_columns": features,
+        "excluded_identifier_columns": sorted(c for c in excluded if c in before.columns or c in after.columns),
         "models": results,
-        "method": "Same stratified holdout split before/after; target excluded from features; categorical cardinality capped.",
+        "method": "Same stratified holdout split before/after; PII/identifier columns and patient_token excluded from features; target excluded; categorical cardinality capped.",
     }

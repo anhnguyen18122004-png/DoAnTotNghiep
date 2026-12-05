@@ -21,11 +21,13 @@ from gold import GOLD, _group_ids
 LEVELS = ["Thấp", "Trung bình", "Cao"]
 
 
-def build_features(scored, qi, sa):
+def build_features(scored, qi, sa, frequency_reference=None):
     cols = list(qi) + list(sa)
     X = scored[cols].copy()
+    reference = scored if frequency_reference is None else frequency_reference
     for c in cols:
-        X[f"{c}__freq"] = X[c].map(X[c].value_counts(normalize=True)).astype(float)
+        frequencies = reference[c].value_counts(normalize=True, dropna=False)
+        X[f"{c}__freq"] = X[c].map(frequencies).fillna(0.0).astype(float)
     return X
 
 
@@ -59,13 +61,14 @@ def _preprocessor(X):
 
 
 def run_experiment(scored, qi, sa, seed=0, split="group", models=None):
-    X = build_features(scored, qi, sa)
+    tr, te = split_indices(scored, qi, split, seed=seed)
+    # Fit frequency features on training rows only to avoid test-set leakage.
+    X = build_features(scored, qi, sa, frequency_reference=scored.iloc[tr])
     for c in X.columns:
         if not pd.api.types.is_numeric_dtype(X[c]):
             X[c] = X[c].astype(str)
     classes = sorted(scored["level"].unique())
     y = scored["level"].map({c: i for i, c in enumerate(classes)}).to_numpy()
-    tr, te = split_indices(scored, qi, split, seed=seed)
     weights = compute_sample_weight("balanced", y[tr])
 
     out = []
@@ -92,6 +95,7 @@ def run_experiment(scored, qi, sa, seed=0, split="group", models=None):
             "confusion": confusion_matrix(y[te], pred, labels=range(len(classes))).tolist(),
         })
     return {
+        "target_definition": "heuristic labels derived from equivalence-class size and sensitive-attribute homogeneity; this experiment measures heuristic reproduction, not independent risk validity",
         "classes": [LEVELS[int(c)] for c in classes],
         "n_train": int(len(tr)),
         "n_test": int(len(te)),
