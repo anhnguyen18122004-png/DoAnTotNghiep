@@ -45,7 +45,7 @@ li{margin:7px 0}a{color:#1769aa}table{border-collapse:collapse;width:100%;margin
 <label class="full">Patient ID source column (optional)<input type="text" name="patient_id_column" placeholder="patient_id or ma_bn"></label>
 <label class="full">Privacy-utility target<input type="text" name="utility_target" placeholder="medical_condition"></label>
 <button id="submit" class="full">Xử lý tệp</button></form>
-<p class="muted">Tối đa 50 MB mỗi tệp. Kết quả đánh giá là chỉ báo heuristic, không thay thế đánh giá bảo mật hoặc kiểm định khoa học.</p><section id="result" aria-live="polite"></section>
+<section id="result" aria-live="polite"></section>
 </main><script>
 const form=document.querySelector('#upload-form'), result=document.querySelector('#result'), button=document.querySelector('#submit');
 function el(tag,text,cls){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;}
@@ -60,7 +60,7 @@ if(d.ml_privacy_utility){box.append(el('h3',`Privacy–utility: ${d.ml_privacy_u
 box.append(el('h3','Các trường được phát hiện'));const table=el('table'),thead=el('tr');['Cột','Loại PII','Phương pháp','Điểm'].forEach(v=>thead.append(el('th',v)));table.append(thead);
 d.findings.forEach(f=>{const tr=el('tr');[f.column,f.type,f.method,String(f.score)].forEach(v=>tr.append(el('td',v)));table.append(tr)});if(!d.findings.length)box.append(el('p','Không phát hiện trường PII theo cấu hình hiện tại.'));else box.append(table);
 box.append(el('h3','Tải kết quả'));const ul=el('ul');Object.entries(d.downloads).forEach(([label,url])=>{const li=el('li'),a=el('a',label);a.href=url;li.append(a);ul.append(li)});box.append(ul);
-box.append(el('p','Risk score là heuristic minh bạch, chưa phải mô hình ML đã huấn luyện. Kết quả tự động có thể bỏ sót dữ liệu nhạy cảm; hãy rà soát trước khi chia sẻ.','muted'));result.replaceChildren(box)
+result.replaceChildren(box)
 }catch(err){result.replaceChildren(el('p',err.message,'error'))}finally{button.disabled=false}});
 </script></body></html>"""
 
