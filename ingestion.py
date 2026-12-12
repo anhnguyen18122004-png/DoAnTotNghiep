@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import json
 import re
@@ -40,21 +41,51 @@ def _store(df: pd.DataFrame, source: str, kind: str, raw: Path | None = None):
     return df, batch_dir
 
 
-def ingest_file(path: str):
+def read_tabular_file(path: str | Path, nrows: int | None = None) -> pd.DataFrame:
     path = Path(path)
     ext = path.suffix.lower()
     if ext in (".csv", ".tsv"):
-        df = pd.read_csv(
-            path,
-            sep="\t" if ext == ".tsv" else ",",
-            dtype="string",
-            keep_default_na=False,
-            encoding="utf-8-sig",
-        )
+        read_options = {
+            "dtype": "string",
+            "keep_default_na": False,
+            "engine": "c" if nrows == 0 else "python",
+            "nrows": nrows,
+        }
+        # UTF-8 is preferred; Windows-1258 is common for Vietnamese CSV exports.
+        for encoding in ("utf-8-sig", "cp1258", "cp1252"):
+            try:
+                if ext == ".tsv":
+                    sep = "\t"
+                else:
+                    with path.open("r", encoding=encoding, newline="") as source:
+                        sample = source.read(8192)
+                    try:
+                        sep = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
+                    except csv.Error:
+                        sep = ","
+                df = pd.read_csv(path, sep=sep, encoding=encoding, **read_options)
+                break
+            except UnicodeDecodeError:
+                continue
+            except pd.errors.ParserError as exc:
+                raise ValueError(
+                    "CSV có số cột không đồng nhất. Kiểm tra dấu phân cách; "
+                    "nếu nội dung một ô có dấu phẩy, hãy đặt nội dung đó trong dấu ngoặc kép."
+                ) from exc
+        else:
+            raise ValueError(
+                "Không đọc được mã hóa CSV. Hãy lưu tệp dưới dạng UTF-8 hoặc Windows-1258."
+            )
     elif ext in (".xlsx", ".xls"):
-        df = pd.read_excel(path, dtype="string", keep_default_na=False)
+        df = pd.read_excel(path, dtype="string", keep_default_na=False, nrows=nrows)
     else:
         raise ValueError(f"Định dạng không hỗ trợ: {ext}")
+    return df
+
+
+def ingest_file(path: str):
+    path = Path(path)
+    df = read_tabular_file(path)
     return _store(df, str(path), "file", raw=path)
 
 
