@@ -73,9 +73,15 @@ def _metrics(model, x_test, y_test, classes):
         "confusion_matrix": confusion_matrix(y_test, pred, labels=classes).tolist(),
         "class_labels_encoded": [int(c) for c in classes],
     }
+    # ROC-AUC needs at least two true classes in the evaluation split. Small
+    # or imbalanced uploads can leave only one class in y_test even when the
+    # full target has multiple classes; report it as unavailable without
+    # asking sklearn to compute an undefined metric.
     try:
         prob = model.predict_proba(x_test)
-        if len(classes) == 2:
+        if len(np.unique(y_test)) < 2:
+            result["roc_auc"] = None
+        elif len(classes) == 2:
             result["roc_auc"] = float(roc_auc_score(y_test, prob[:, 1]))
         else:
             result["roc_auc"] = float(roc_auc_score(y_test, prob, multi_class="ovr", average="weighted"))

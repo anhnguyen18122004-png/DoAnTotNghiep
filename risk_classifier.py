@@ -67,8 +67,13 @@ def run_experiment(scored, qi, sa, seed=0, split="group", models=None):
     for c in X.columns:
         if not pd.api.types.is_numeric_dtype(X[c]):
             X[c] = X[c].astype(str)
-    classes = sorted(scored["level"].unique())
-    y = scored["level"].map({c: i for i, c in enumerate(classes)}).to_numpy()
+    # Keep the heuristic's complete label set even when a small upload or a
+    # grouped holdout contains only one observed level. This gives confusion
+    # matrices a stable shape and prevents sklearn's single-label warning.
+    # score_records stores numeric IDs (0=low, 1=medium, 2=high), not the
+    # display strings in LEVELS.
+    y = pd.to_numeric(scored["level"], errors="raise").astype(int).to_numpy()
+    classes = list(range(len(LEVELS)))
     weights = compute_sample_weight("balanced", y[tr])
 
     out = []
@@ -82,6 +87,8 @@ def run_experiment(scored, qi, sa, seed=0, split="group", models=None):
         secs = time.time() - t0
         pred = pipe.predict(X.iloc[te])
         try:
+            if len(np.unique(y[te])) < 2 or not set(classes).issubset(set(y[tr])):
+                raise ValueError("ROC-AUC needs every risk class in both the training and test splits")
             auc = float(roc_auc_score(y[te], pipe.predict_proba(X.iloc[te]), multi_class="ovr", average="macro"))
         except ValueError:
             auc = None
