@@ -1,0 +1,1125 @@
+{
+  "detection": {
+    "NER=tắt, ẩn tên cột=không": {
+      "precision": 0.75,
+      "recall": 0.8571,
+      "f1": 0.8,
+      "fp": 2,
+      "fn": 1,
+      "max_leak": 0.0,
+      "leakage_by_column": {
+        "address:ADDRESS": 0.0,
+        "cccd:CCCD": 0.0,
+        "doctor:PERSON": 0.0,
+        "email:EMAIL": 0.0,
+        "name:PERSON": 0.0,
+        "patient_id:ID": 0.0,
+        "phone:PHONE": 0.0
+      }
+    },
+    "NER=tắt, ẩn tên cột=có": {
+      "precision": 0.875,
+      "recall": 1.0,
+      "f1": 0.9333,
+      "fp": 1,
+      "fn": 0,
+      "max_leak": 0.0,
+      "leakage_by_column": {
+        "c1:PERSON": 0.0,
+        "c12:PERSON": 0.0,
+        "c2:ID": 0.0,
+        "c5:PHONE": 0.0,
+        "c6:EMAIL": 0.0,
+        "c7:CCCD": 0.0,
+        "c8:ADDRESS": 0.0
+      }
+    },
+    "NER=bật, ẩn tên cột=không": {
+      "precision": 0.75,
+      "recall": 0.8571,
+      "f1": 0.8,
+      "fp": 2,
+      "fn": 1,
+      "max_leak": 0.0,
+      "leakage_by_column": {
+        "address:ADDRESS": 0.0,
+        "cccd:CCCD": 0.0,
+        "doctor:PERSON": 0.0,
+        "email:EMAIL": 0.0,
+        "name:PERSON": 0.0,
+        "patient_id:ID": 0.0,
+        "phone:PHONE": 0.0
+      }
+    },
+    "NER=bật, ẩn tên cột=có": {
+      "precision": 0.7778,
+      "recall": 1.0,
+      "f1": 0.875,
+      "fp": 2,
+      "fn": 0,
+      "max_leak": 0.0,
+      "leakage_by_column": {
+        "c1:PERSON": 0.0,
+        "c12:PERSON": 0.0,
+        "c2:ID": 0.0,
+        "c5:PHONE": 0.0,
+        "c6:EMAIL": 0.0,
+        "c7:CCCD": 0.0,
+        "c8:ADDRESS": 0.0
+      }
+    }
+  },
+  "anonymization": [
+    {
+      "config": "original",
+      "privacy": {
+        "avg_risk": 0.0215,
+        "pct_unique": 0.0008,
+        "pct_k_ge_5": 0.9964,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        }
+      },
+      "group_mean_err": {
+        "billing_amount~medical_condition": 0.0
+      }
+    },
+    {
+      "config": "default",
+      "privacy": {
+        "avg_risk": 0.0215,
+        "pct_unique": 0.0008,
+        "pct_k_ge_5": 0.9964,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        }
+      },
+      "group_mean_err": {
+        "billing_amount~medical_condition": 0.0
+      }
+    },
+    {
+      "config": "age_band_5",
+      "privacy": {
+        "avg_risk": 0.0046,
+        "pct_unique": 0.0001,
+        "pct_k_ge_5": 0.9994,
+        "level": "Thấp"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0093,
+          "std_rel_err": 0.0041,
+          "ks": 0.0461,
+          "record_mae_norm": 0.0172
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        }
+      },
+      "group_mean_err": {
+        "billing_amount~medical_condition": 0.0
+      }
+    },
+    {
+      "config": "age_band_10",
+      "privacy": {
+        "avg_risk": 0.0023,
+        "pct_unique": 0.0,
+        "pct_k_ge_5": 1.0,
+        "level": "Thấp"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0104,
+          "std_rel_err": 0.0151,
+          "ks": 0.0745,
+          "record_mae_norm": 0.033
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        }
+      },
+      "group_mean_err": {
+        "billing_amount~medical_condition": 0.0
+      }
+    },
+    {
+      "config": "age_band_20",
+      "privacy": {
+        "avg_risk": 0.0014,
+        "pct_unique": 0.0,
+        "pct_k_ge_5": 1.0,
+        "level": "Thấp"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0155,
+          "std_rel_err": 0.0434,
+          "ks": 0.1473,
+          "record_mae_norm": 0.0701
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        }
+      },
+      "group_mean_err": {
+        "billing_amount~medical_condition": 0.0
+      }
+    },
+    {
+      "config": "bins",
+      "privacy": {
+        "avg_risk": 0.0215,
+        "pct_unique": 0.0008,
+        "pct_k_ge_5": 0.9964,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0009,
+          "std_rel_err": 0.0031,
+          "ks": 0.0526,
+          "record_mae_norm": 0.0228
+        }
+      },
+      "group_mean_err": {
+        "billing_amount~medical_condition": 0.0009
+      }
+    },
+    {
+      "config": "dp_100.0",
+      "privacy": {
+        "avg_risk": 0.0215,
+        "pct_unique": 0.0008,
+        "pct_k_ge_5": 0.9964,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0011,
+          "ks": 0.0025,
+          "record_mae_norm": 0.01
+        }
+      },
+      "group_mean_err": {
+        "billing_amount~medical_condition": 0.0003
+      }
+    },
+    {
+      "config": "dp_10.0",
+      "privacy": {
+        "avg_risk": 0.0215,
+        "pct_unique": 0.0008,
+        "pct_k_ge_5": 0.9964,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0005,
+          "std_rel_err": 0.0818,
+          "ks": 0.0498,
+          "record_mae_norm": 0.0933
+        }
+      },
+      "group_mean_err": {
+        "billing_amount~medical_condition": 0.0028
+      }
+    },
+    {
+      "config": "dp_1.0",
+      "privacy": {
+        "avg_risk": 0.0215,
+        "pct_unique": 0.0008,
+        "pct_k_ge_5": 0.9964,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0019,
+          "std_rel_err": 0.6613,
+          "ks": 0.3235,
+          "record_mae_norm": 0.3745
+        }
+      },
+      "group_mean_err": {
+        "billing_amount~medical_condition": 0.0075
+      }
+    }
+  ],
+  "risk": {
+    "before": {
+      "assessment": {
+        "profile": {
+          "n_rows": 55500,
+          "n_cols": 20,
+          "missing_rate": 0.0,
+          "duplicate_rate": 0.0,
+          "n_pii_cols": 8,
+          "n_pii_unmasked": 8,
+          "pii_types": [
+            "ADDRESS",
+            "AGE",
+            "CCCD",
+            "EMAIL",
+            "PERSON",
+            "PHONE"
+          ]
+        },
+        "k_anonymity": {
+          "qi": [
+            "age",
+            "gender",
+            "blood_type"
+          ],
+          "n_classes": 1196,
+          "k_min": 1,
+          "pct_unique": 0.0008,
+          "pct_k_ge_2": 0.9992,
+          "pct_k_ge_5": 0.9964,
+          "pct_k_ge_10": 0.996,
+          "avg_risk": 0.0215,
+          "max_risk": 1.0
+        },
+        "l_diversity": [
+          {
+            "sa": "medical_condition",
+            "l_min": 1,
+            "mean_l": 5.983,
+            "pct_homogeneous": 0.0011
+          }
+        ]
+      },
+      "dataset": {
+        "level": "Cao",
+        "avg_risk": 0.0215,
+        "distribution": {
+          "Thấp": 0.996,
+          "Trung bình": 0.0004,
+          "Cao": 0.0036
+        },
+        "n_pii_unmasked": 8,
+        "attack_method_note": "simulate_attack is a toy stochastic heuristic with per-record hit probability 1/class_size; it is not an empirical re-identification attack or evidence of attack resistance"
+      },
+      "validation": {
+        "attack_success": {
+          "Thấp": 0.0196,
+          "Trung bình": 0.1619,
+          "Cao": 0.5162
+        },
+        "monotonic": true,
+        "stability": {
+          "k4-8": 0.9994,
+          "k6-12": 0.9997
+        }
+      }
+    },
+    "after": {
+      "assessment": {
+        "profile": {
+          "n_rows": 55500,
+          "n_cols": 20,
+          "missing_rate": 0.0,
+          "duplicate_rate": 0.0,
+          "n_pii_cols": 8,
+          "n_pii_unmasked": 0,
+          "pii_types": [
+            "ADDRESS",
+            "AGE",
+            "CCCD",
+            "EMAIL",
+            "PERSON",
+            "PHONE"
+          ]
+        },
+        "k_anonymity": {
+          "qi": [
+            "age",
+            "gender",
+            "blood_type"
+          ],
+          "n_classes": 255,
+          "k_min": 1,
+          "pct_unique": 0.0001,
+          "pct_k_ge_2": 0.9999,
+          "pct_k_ge_5": 0.9994,
+          "pct_k_ge_10": 0.9994,
+          "avg_risk": 0.0046,
+          "max_risk": 1.0
+        },
+        "l_diversity": [
+          {
+            "sa": "medical_condition",
+            "l_min": 1,
+            "mean_l": 5.998,
+            "pct_homogeneous": 0.0001
+          }
+        ]
+      },
+      "dataset": {
+        "level": "Thấp",
+        "avg_risk": 0.0046,
+        "distribution": {
+          "Thấp": 0.9994,
+          "Trung bình": 0.0,
+          "Cao": 0.0006
+        },
+        "n_pii_unmasked": 0,
+        "attack_method_note": "simulate_attack is a toy stochastic heuristic with per-record hit probability 1/class_size; it is not an empirical re-identification attack or evidence of attack resistance"
+      },
+      "validation": {
+        "attack_success": {
+          "Thấp": 0.0044,
+          "Cao": 0.4813
+        },
+        "monotonic": true,
+        "stability": {
+          "k4-8": 0.9999,
+          "k6-12": 1.0
+        }
+      }
+    }
+  },
+  "privacy_utility": {
+    "target_column": "medical_condition",
+    "target_classes": [
+      "Arthritis",
+      "Asthma",
+      "Cancer",
+      "Diabetes",
+      "Hypertension",
+      "Obesity"
+    ],
+    "rows_used": 20000,
+    "train_rows": 16000,
+    "test_rows": 4000,
+    "seed": 42,
+    "test_size": 0.2,
+    "feature_columns": [
+      "gender",
+      "blood_type",
+      "date_of_admission",
+      "hospital",
+      "insurance_provider",
+      "billing_amount",
+      "room_number",
+      "admission_type",
+      "discharge_date",
+      "medication",
+      "test_results"
+    ],
+    "excluded_identifier_columns": [
+      "address",
+      "age",
+      "cccd",
+      "doctor",
+      "email",
+      "name",
+      "patient_id",
+      "phone"
+    ],
+    "models": {
+      "LogisticRegression": {
+        "before": {
+          "accuracy": 0.16175,
+          "precision_weighted": 0.16082801814585707,
+          "recall_weighted": 0.16175,
+          "f1_weighted": 0.15997110348298738,
+          "confusion_matrix": [
+            [
+              99,
+              137,
+              110,
+              132,
+              114,
+              79
+            ],
+            [
+              106,
+              117,
+              134,
+              113,
+              120,
+              72
+            ],
+            [
+              98,
+              132,
+              142,
+              112,
+              111,
+              70
+            ],
+            [
+              108,
+              144,
+              115,
+              117,
+              111,
+              76
+            ],
+            [
+              109,
+              135,
+              124,
+              121,
+              107,
+              70
+            ],
+            [
+              110,
+              118,
+              131,
+              123,
+              118,
+              65
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.500515630223074
+        },
+        "after": {
+          "accuracy": 0.16175,
+          "precision_weighted": 0.16082801814585707,
+          "recall_weighted": 0.16175,
+          "f1_weighted": 0.15997110348298738,
+          "confusion_matrix": [
+            [
+              99,
+              137,
+              110,
+              132,
+              114,
+              79
+            ],
+            [
+              106,
+              117,
+              134,
+              113,
+              120,
+              72
+            ],
+            [
+              98,
+              132,
+              142,
+              112,
+              111,
+              70
+            ],
+            [
+              108,
+              144,
+              115,
+              117,
+              111,
+              76
+            ],
+            [
+              109,
+              135,
+              124,
+              121,
+              107,
+              70
+            ],
+            [
+              110,
+              118,
+              131,
+              123,
+              118,
+              65
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.500515630223074
+        },
+        "delta_after_minus_before": {
+          "accuracy": 0.0,
+          "precision_weighted": 0.0,
+          "recall_weighted": 0.0,
+          "f1_weighted": 0.0,
+          "roc_auc": 0.0
+        }
+      },
+      "RandomForest": {
+        "before": {
+          "accuracy": 0.181,
+          "precision_weighted": 0.18119449166332735,
+          "recall_weighted": 0.181,
+          "f1_weighted": 0.18077023798343872,
+          "confusion_matrix": [
+            [
+              128,
+              91,
+              112,
+              117,
+              96,
+              127
+            ],
+            [
+              110,
+              104,
+              108,
+              136,
+              95,
+              109
+            ],
+            [
+              105,
+              100,
+              116,
+              131,
+              101,
+              112
+            ],
+            [
+              110,
+              109,
+              110,
+              132,
+              98,
+              112
+            ],
+            [
+              110,
+              97,
+              103,
+              141,
+              111,
+              104
+            ],
+            [
+              95,
+              98,
+              113,
+              122,
+              104,
+              133
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5140180645027939
+        },
+        "after": {
+          "accuracy": 0.181,
+          "precision_weighted": 0.18119449166332735,
+          "recall_weighted": 0.181,
+          "f1_weighted": 0.18077023798343872,
+          "confusion_matrix": [
+            [
+              128,
+              91,
+              112,
+              117,
+              96,
+              127
+            ],
+            [
+              110,
+              104,
+              108,
+              136,
+              95,
+              109
+            ],
+            [
+              105,
+              100,
+              116,
+              131,
+              101,
+              112
+            ],
+            [
+              110,
+              109,
+              110,
+              132,
+              98,
+              112
+            ],
+            [
+              110,
+              97,
+              103,
+              141,
+              111,
+              104
+            ],
+            [
+              95,
+              98,
+              113,
+              122,
+              104,
+              133
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5140180645027939
+        },
+        "delta_after_minus_before": {
+          "accuracy": 0.0,
+          "precision_weighted": 0.0,
+          "recall_weighted": 0.0,
+          "f1_weighted": 0.0,
+          "roc_auc": 0.0
+        }
+      },
+      "XGBoost": {
+        "before": {
+          "accuracy": 0.17475,
+          "precision_weighted": 0.17567804225042385,
+          "recall_weighted": 0.17475,
+          "f1_weighted": 0.17435989696358414,
+          "confusion_matrix": [
+            [
+              125,
+              94,
+              91,
+              150,
+              95,
+              116
+            ],
+            [
+              115,
+              110,
+              98,
+              112,
+              90,
+              137
+            ],
+            [
+              122,
+              82,
+              106,
+              137,
+              81,
+              137
+            ],
+            [
+              140,
+              99,
+              82,
+              137,
+              106,
+              107
+            ],
+            [
+              123,
+              93,
+              100,
+              133,
+              99,
+              118
+            ],
+            [
+              122,
+              98,
+              106,
+              127,
+              90,
+              122
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5133554429468455
+        },
+        "after": {
+          "accuracy": 0.17475,
+          "precision_weighted": 0.17567804225042385,
+          "recall_weighted": 0.17475,
+          "f1_weighted": 0.17435989696358414,
+          "confusion_matrix": [
+            [
+              125,
+              94,
+              91,
+              150,
+              95,
+              116
+            ],
+            [
+              115,
+              110,
+              98,
+              112,
+              90,
+              137
+            ],
+            [
+              122,
+              82,
+              106,
+              137,
+              81,
+              137
+            ],
+            [
+              140,
+              99,
+              82,
+              137,
+              106,
+              107
+            ],
+            [
+              123,
+              93,
+              100,
+              133,
+              99,
+              118
+            ],
+            [
+              122,
+              98,
+              106,
+              127,
+              90,
+              122
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5133554429468455
+        },
+        "delta_after_minus_before": {
+          "accuracy": 0.0,
+          "precision_weighted": 0.0,
+          "recall_weighted": 0.0,
+          "f1_weighted": 0.0,
+          "roc_auc": 0.0
+        }
+      },
+      "LightGBM": {
+        "before": {
+          "accuracy": 0.1795,
+          "precision_weighted": 0.1794218553938665,
+          "recall_weighted": 0.1795,
+          "f1_weighted": 0.1794302424404793,
+          "confusion_matrix": [
+            [
+              114,
+              117,
+              114,
+              121,
+              94,
+              111
+            ],
+            [
+              98,
+              129,
+              101,
+              95,
+              117,
+              122
+            ],
+            [
+              105,
+              124,
+              120,
+              119,
+              95,
+              102
+            ],
+            [
+              112,
+              104,
+              113,
+              124,
+              115,
+              103
+            ],
+            [
+              111,
+              108,
+              92,
+              122,
+              112,
+              121
+            ],
+            [
+              115,
+              103,
+              111,
+              105,
+              112,
+              119
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5163864762579495
+        },
+        "after": {
+          "accuracy": 0.1795,
+          "precision_weighted": 0.1794218553938665,
+          "recall_weighted": 0.1795,
+          "f1_weighted": 0.1794302424404793,
+          "confusion_matrix": [
+            [
+              114,
+              117,
+              114,
+              121,
+              94,
+              111
+            ],
+            [
+              98,
+              129,
+              101,
+              95,
+              117,
+              122
+            ],
+            [
+              105,
+              124,
+              120,
+              119,
+              95,
+              102
+            ],
+            [
+              112,
+              104,
+              113,
+              124,
+              115,
+              103
+            ],
+            [
+              111,
+              108,
+              92,
+              122,
+              112,
+              121
+            ],
+            [
+              115,
+              103,
+              111,
+              105,
+              112,
+              119
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5163864762579495
+        },
+        "delta_after_minus_before": {
+          "accuracy": 0.0,
+          "precision_weighted": 0.0,
+          "recall_weighted": 0.0,
+          "f1_weighted": 0.0,
+          "roc_auc": 0.0
+        }
+      }
+    },
+    "method": "Same stratified holdout split before/after; PII/identifier columns and patient_token excluded from features; target excluded; categorical cardinality capped."
+  },
+  "ml": {
+    "before": {
+      "lr": {
+        "macro_f1_mean": 0.635,
+        "macro_f1_std": 0.0211,
+        "auc_mean": 0.9957,
+        "auc_std": 0.0031
+      },
+      "rf": {
+        "macro_f1_mean": 0.7543,
+        "macro_f1_std": 0.1738,
+        "auc_mean": 0.9288,
+        "auc_std": 0.013
+      },
+      "baseline": {
+        "macro_f1_mean": 0.2218,
+        "macro_f1_std": 0.1569,
+        "auc_mean": 0.5,
+        "auc_std": 0.0
+      },
+      "_distribution": {
+        "Thấp": 0.9967,
+        "Trung bình": 0.0,
+        "Cao": 0.0033
+      }
+    },
+    "after": {
+      "lr": {
+        "macro_f1_mean": 1.0,
+        "macro_f1_std": 0.0,
+        "auc_mean": null,
+        "auc_std": null
+      },
+      "rf": {
+        "macro_f1_mean": 1.0,
+        "macro_f1_std": 0.0,
+        "auc_mean": null,
+        "auc_std": null
+      },
+      "baseline": {
+        "macro_f1_mean": 0.3333,
+        "macro_f1_std": 0.2354,
+        "auc_mean": null,
+        "auc_std": null
+      },
+      "_distribution": {
+        "Thấp": 0.9996,
+        "Cao": 0.0004
+      }
+    }
+  },
+  "config": {
+    "qi": [
+      "age",
+      "gender",
+      "blood_type"
+    ],
+    "sa": [
+      "medical_condition"
+    ],
+    "risk_age_band": 5,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "models": [
+      "lr",
+      "rf",
+      "baseline"
+    ]
+  },
+  "times": {
+    "bronze_silver": 2.0,
+    "detection": 0.1,
+    "detection_eval": 2.2,
+    "anonymization_utility": 5.9,
+    "risk": 0.5,
+    "privacy_utility": 9.1,
+    "ml": 11.6
+  },
+  "evaluation_protocol": {
+    "detection_ground_truth": "Column-level labels supplied from the known test-dataset schema; not manually annotated entity spans.",
+    "privacy_utility": "Same stratified train/test split before and after anonymization; identifier columns excluded from model features.",
+    "dataset": "healthcare_vn_pii.csv"
+  }
+}

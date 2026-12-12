@@ -11,7 +11,7 @@ from detection import PATTERNS, detect, load_ner
 from ingestion import ingest_file
 
 GOLD = DATA / "gold"
-LEAK_TYPES = {"PHONE", "EMAIL", "CCCD", "CMND", "PERSON", "ID"}
+LEAK_TYPES = {"PHONE", "EMAIL", "CCCD", "CMND", "PERSON", "ID", "ADDRESS"}
 
 
 def prf(tp, fp, fn):

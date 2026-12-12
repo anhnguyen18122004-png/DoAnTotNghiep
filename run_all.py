@@ -14,6 +14,7 @@ from risk import dataset_risk, score_records, validate
 from risk_classifier import run_experiment
 from utility import apply_config
 from utility_stats import run as stats_run
+from ml_experiment import run_privacy_utility_experiment
 
 
 def detection_section(silver, truth, ner, seed):
@@ -26,6 +27,7 @@ def detection_section(silver, truth, ner, seed):
                 "precision": m["precision"], "recall": m["recall"], "f1": m["f1"],
                 "fp": len(r["false_positives"]), "fn": len(r["false_negatives"]),
                 "max_leak": max(r["leakage"].values(), default=0.0),
+                "leakage_by_column": r["leakage"],
             }
     return out
 
@@ -46,7 +48,7 @@ def aggregate(runs, models):
 
 def run_all(silver, cleaning, findings, qi, sa, numeric, groups=(), truth=None, ner=None, risk_band=5,
             age_bands=(5, 10, 20), epsilons=(100.0, 10.0, 1.0), bins=None, dp_cols=(),
-            models=("lr", "rf", "xgb", "lgbm", "baseline"), seeds=(0, 1, 2)):
+            models=("lr", "rf", "xgb", "lgbm", "baseline"), seeds=(0, 1, 2), utility_target=None):
     seed = seeds[0]
     times, res = {}, {}
     pii = {f["column"] for f in findings}
@@ -71,6 +73,14 @@ def run_all(silver, cleaning, findings, qi, sa, numeric, groups=(), truth=None, 
             "validation": validate(df, qi, sa, scored[tag], seed),
         }
     times["risk"] = round(time.perf_counter() - t0, 1)
+
+    if utility_target:
+        t0 = time.perf_counter()
+        res["privacy_utility"] = run_privacy_utility_experiment(
+            silver, after, utility_target, seed=seed, max_rows=20000,
+            excluded_columns={f["column"] for f in findings},
+        )
+        times["privacy_utility"] = round(time.perf_counter() - t0, 1)
 
     t0 = time.perf_counter()
     res["ml"] = {}
@@ -121,6 +131,52 @@ def to_markdown(res, overview):
         [[m, f(ml["before"][m], "macro_f1"), f(ml["before"][m], "auc"), f(ml["after"][m], "macro_f1"), f(ml["after"][m], "auc")]
          for m in res["config"]["models"]])]
     parts += ["\n## 6. Thời gian chạy (giây)\n", _table(["Bước", "Giây"], [[k, v] for k, v in res["times"].items()])]
+    if "privacy_utility" in res:
+        pu = res["privacy_utility"]
+        rows = []
+        for model, values in pu["models"].items():
+            before, after = values.get("before", {}), values.get("after", {})
+            delta = values.get("delta_after_minus_before", {})
+            rows.append([
+                model,
+                before.get("error", before.get("f1_weighted", before.get("reason", "-"))),
+                after.get("error", after.get("f1_weighted", after.get("reason", "-"))),
+                delta.get("f1_weighted", "-"),
+                before.get("error", before.get("roc_auc", "-")),
+                after.get("error", after.get("roc_auc", "-")),
+                delta.get("roc_auc", "-"),
+            ])
+        parts += [
+            f"\n## 7. Privacy–Utility (target: {pu['target_column']})\n",
+            f"Same stratified split: train={pu['train_rows']}, test={pu['test_rows']}; sampled rows={pu['rows_used']}; seed={pu['seed']}. Identifier columns are excluded from model features.",
+            "",
+            _table(["Model", "F1 before", "F1 after", "ΔF1", "ROC-AUC before", "ROC-AUC after", "ΔROC-AUC"], rows),
+        ]
+    protocol = res.get("evaluation_protocol")
+    if protocol:
+        parts += [
+            "\n## 8. Evaluation protocol\n",
+            f"Dataset: {protocol['dataset']}.",
+            f"PII ground truth: {protocol['detection_ground_truth']}",
+            f"Privacy–Utility: {protocol['privacy_utility']}",
+        ]
+    if "detection" in res:
+        leak_rows = [[config, column, rate]
+                     for config, values in res["detection"].items()
+                     for column, rate in values.get("leakage_by_column", {}).items()]
+        if leak_rows:
+            parts += [
+                "\n## 9. Per-column PII leakage after anonymization\n",
+                _table(["Detection configuration", "Column:type", "Residual leakage rate"], leak_rows),
+            ]
+    if "privacy_utility" in res:
+        pu = res["privacy_utility"]
+        aucs = [v.get("before", {}).get("roc_auc") for v in pu["models"].values()
+                if isinstance(v.get("before", {}).get("roc_auc"), (int, float))]
+        if len(pu.get("target_classes", [])) > 2 and aucs and max(aucs) < 0.55:
+            parts += [
+                "\nInterpretation: Baseline predictive scores are close to chance for this multi-class target. Unchanged before/after scores show no measured utility loss in this run, but provide weak evidence about utility preservation on more predictive datasets."
+            ]
     return "\n".join(parts) + "\n"
 
 
@@ -139,6 +195,8 @@ def main():
     ap.add_argument("--dp-cols", nargs="*", default=[])
     ap.add_argument("--models", nargs="+", default=["lr", "rf", "xgb", "lgbm", "baseline"])
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
+    ap.add_argument("--utility-target", help="Categorical target column for predictive privacy–utility evaluation")
+    ap.add_argument("--output-dir", help="Directory for summary.md and summary.json")
     ap.add_argument("--no-ner", action="store_true")
     args = ap.parse_args()
 
@@ -162,7 +220,12 @@ def main():
 
     bins = {b.split(":")[0]: int(b.split(":")[1]) for b in args.bins}
     res = run_all(silver, cleaning, findings, args.qi, args.sa, args.numeric, groups, truth, ner, args.risk_age_band,
-                  args.age_bands, args.epsilons, bins, args.dp_cols, tuple(args.models), tuple(args.seeds))
+                  args.age_bands, args.epsilons, bins, args.dp_cols, tuple(args.models), tuple(args.seeds), args.utility_target)
+    res["evaluation_protocol"] = {
+        "detection_ground_truth": "Column-level labels supplied from the known test-dataset schema; not manually annotated entity spans.",
+        "privacy_utility": "Same stratified train/test split before and after anonymization; identifier columns excluded from model features.",
+        "dataset": Path(args.file).name,
+    }
     res["times"] = {"bronze_silver": t_bs, "detection": t_det, **res["times"]}
 
     overview = [
@@ -171,12 +234,15 @@ def main():
         ["Dòng trùng bị loại", cleaning["duplicates_removed"]],
         ["Cột PII phát hiện", ", ".join(f"{f['column']} ({f['type']}, {f['method']})" for f in findings)],
     ]
-    out = GOLD / Path(args.file).stem / "summary"
+    out = Path(args.output_dir) if args.output_dir else GOLD / Path(args.file).stem / "summary"
     out.mkdir(parents=True, exist_ok=True)
     (out / "summary.json").write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
     md = to_markdown(res, overview)
     (out / "summary.md").write_text(md, encoding="utf-8")
-    print(md)
+    try:
+        print(md)
+    except UnicodeEncodeError:
+        print("[run_all] Summary contains non-ASCII text; saved as UTF-8.")
     print(f"[run_all] -> {out}")
 
 
