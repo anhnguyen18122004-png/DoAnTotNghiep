@@ -125,15 +125,18 @@ def train_risk_classifier(labels_csv: str | Path, target_column: str = "reviewed
             model.fit(x.iloc[train_idx], y[train_idx])
             pred = model.predict(x.iloc[test_idx])
             score = float(f1_score(y[test_idx], pred, average="weighted", zero_division=0))
+            macro_f1 = float(f1_score(y[test_idx], pred, average="macro", zero_division=0))
             results[name] = {
                 "accuracy": float(accuracy_score(y[test_idx], pred)),
                 "precision_weighted": float(precision_score(y[test_idx], pred, average="weighted", zero_division=0)),
                 "recall_weighted": float(recall_score(y[test_idx], pred, average="weighted", zero_division=0)),
+                "recall_macro": float(recall_score(y[test_idx], pred, average="macro", zero_division=0)),
                 "f1_weighted": score,
+                "f1_macro": macro_f1,
                 "confusion_matrix": confusion_matrix(y[test_idx], pred, labels=classes).tolist(),
             }
-            if score > best_score:
-                best_name, best_score, best_model = name, score, model
+            if macro_f1 > best_score:
+                best_name, best_score, best_model = name, macro_f1, model
         except Exception as exc:
             results[name] = {"error": f"{type(exc).__name__}: {exc}"}
     if best_model is None:
@@ -150,6 +153,7 @@ def train_risk_classifier(labels_csv: str | Path, target_column: str = "reviewed
         "class_counts": {str(k): int(v) for k, v in counts.items()},
         "classes": list(y_encoder.classes_), "feature_columns": feature_cols,
         "heuristic_vs_reviewed_agreement": heuristic_agreement,
+        "selection_metric": "macro_f1",
         "models": results, "best_model": best_name,
         "label_source": "human-reviewed CSV; heuristic labels are retained only for agreement analysis",
     }

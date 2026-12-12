@@ -44,13 +44,33 @@ def _phone(v: str) -> str:
     return d
 
 
+ISO_RE = re.compile(r"^\d{4}-\d{1,2}-\d{1,2}$")
+
+
+def _parse_dates(s: pd.Series) -> pd.Series:
+    iso = s.str.match(ISO_RE).fillna(False).astype(bool)
+    a = pd.to_datetime(s.where(iso), format="%Y-%m-%d", errors="coerce")
+    b = pd.to_datetime(s.where(~iso), dayfirst=True, errors="coerce", format="mixed")
+    return a.fillna(b)
+
+
+RATIO_SAMPLE = 2000
+
+
 def _ratio(s: pd.Series, fn) -> float:
     nn = s.dropna()
+    if len(nn) > RATIO_SAMPLE:
+        nn = nn.sample(RATIO_SAMPLE, random_state=0)
     return 0.0 if nn.empty else nn.map(fn).mean()
 
 
 def clean_and_standardize(df: pd.DataFrame):
-    report = {"rows_in": len(df), "standardized": {}, "invalid": {}}
+    report = {
+        "rows_in": len(df),
+        "standardized": {},
+        "invalid": {},
+        "validation": {},
+    }
     df = df.copy()
     df.columns = [snake(c) for c in df.columns]
     df = df.loc[:, ~df.columns.duplicated()]
@@ -59,9 +79,14 @@ def clean_and_standardize(df: pd.DataFrame):
         df[c] = _basic(df[c])
 
     df = df.dropna(how="all")
+    report["validation"]["empty_rows_removed"] = report["rows_in"] - len(df)
     n = len(df)
     df = df.drop_duplicates().reset_index(drop=True)
     report["duplicates_removed"] = n - len(df)
+
+    for c in df.columns:
+        if re.search(r"(^|_)(cccd|so_cccd|can_cuoc)($|_)", c):
+            df[c] = df[c].map(lambda v: v.zfill(12) if isinstance(v, str) and v.isdigit() and 10 <= len(v) < 12 else v)
 
     skip_numeric = set()
     for c in df.columns:
@@ -89,7 +114,7 @@ def clean_and_standardize(df: pd.DataFrame):
         if s.empty:
             continue
         if _ratio(df[c], lambda v: bool(DATE_RE.match(v))) >= 0.8:
-            parsed = pd.to_datetime(df[c], dayfirst=True, errors="coerce", format="mixed")
+            parsed = _parse_dates(df[c])
             report["invalid"][c] = int(parsed.isna().sum() - df[c].isna().sum())
             df[c] = parsed
             report["standardized"][c] = "date"
@@ -102,6 +127,15 @@ def clean_and_standardize(df: pd.DataFrame):
 
     report["rows_out"] = len(df)
     report["nulls"] = {c: int(v) for c, v in df.isna().sum().items() if v}
+    report["validation"]["columns"] = {
+        c: {
+            "dtype": str(df[c].dtype),
+            "non_null": int(df[c].notna().sum()),
+            "null": int(df[c].isna().sum()),
+            "unique": int(df[c].nunique(dropna=True)),
+        }
+        for c in df.columns
+    }
     return df, report
 
 
@@ -111,5 +145,15 @@ def save_silver(df: pd.DataFrame, report: dict, batch_dir):
     df.to_parquet(out / "data.parquet", index=False)
     (out / "report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    schema = {
+        "rows": len(df),
+        "columns": [
+            {"name": c, "dtype": str(df[c].dtype), "nullable": bool(df[c].isna().any())}
+            for c in df.columns
+        ],
+    }
+    (out / "schema.json").write_text(
+        json.dumps(schema, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     return out

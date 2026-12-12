@@ -130,3 +130,9 @@ def test_ml_privacy_utility_shared_split():
     result = run_privacy_utility_experiment(frame, frame, "outcome", seed=3, max_rows=100)
     assert result["train_rows"] + result["test_rows"] == 100
     assert result["models"]["LogisticRegression"]["before"]["accuracy"] >= 0
+
+
+def test_iso_date_not_swapped():
+    df = pd.DataFrame({"ngay_sinh": ["1996-10-12", "12/10/1996", "12-10-1996", "2001-02-03"]}).astype("string")
+    out, _ = clean_and_standardize(df)
+    assert out["ngay_sinh"].dt.strftime("%Y-%m-%d").tolist() == ["1996-10-12", "1996-10-12", "1996-10-12", "2001-02-03"]

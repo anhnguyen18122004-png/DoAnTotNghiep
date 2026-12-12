@@ -9,6 +9,8 @@ from detection import PATTERNS
 
 
 def mask(v: str, keep_first: int = 0, keep_last: int = 3, char: str = "*") -> str:
+    if keep_first < 0 or keep_last < 0 or len(char) != 1:
+        raise ValueError("keep_first/keep_last must be non-negative and char one character")
     v = str(v)
     if len(v) <= keep_first + keep_last:
         return char * len(v)
@@ -17,14 +19,20 @@ def mask(v: str, keep_first: int = 0, keep_last: int = 3, char: str = "*") -> st
 
 def mask_email(v: str) -> str:
     local, _, domain = str(v).partition("@")
+    if not domain:
+        return mask(local, keep_last=0)
     return f"{local[:1]}***@{domain}"
 
 
 def tokenize(v: str, key: bytes, prefix: str = "TOK") -> str:
+    if not key:
+        raise ValueError("tokenization key must not be empty")
     return f"{prefix}_{hmac.new(key, str(v).encode('utf-8'), hashlib.sha256).hexdigest()[:12]}"
 
 
 def generalize_numeric(s: pd.Series, width: int = 5) -> pd.Series:
+    if width <= 0:
+        raise ValueError("width must be greater than zero")
     lo = (s // width * width).astype("Int64")
     return (lo.astype("string") + "-" + (lo + width - 1).astype("string")).where(s.notna())
 
@@ -38,21 +46,40 @@ def generalize_date(s: pd.Series, level: str = "year") -> pd.Series:
 
 
 def generalize_address(v: str, keep: int = 2) -> str:
+    if keep <= 0:
+        raise ValueError("keep must be greater than zero")
     parts = [p.strip() for p in str(v).split(",") if p.strip()]
     return ", ".join(parts[-keep:]) if len(parts) > keep else ", ".join(parts)
 
 
 def laplace_perturb(s: pd.Series, epsilon: float, lower: float | None = None,
                     upper: float | None = None, seed: int | None = None) -> pd.Series:
-    lower = s.min() if lower is None else lower
-    upper = s.max() if upper is None else upper
+    """Add Laplace noise to bounded numeric values (illustrative DP primitive).
+
+    Bounds must be public, fixed limits for a real DP release; inferring them
+    from the private sample is useful only for this educational experiment.
+    """
+    if not np.isfinite(epsilon) or epsilon <= 0:
+        raise ValueError("epsilon must be a positive finite number")
+    values = pd.to_numeric(s, errors="raise").astype("Float64")
+    observed = values.dropna()
+    if observed.empty:
+        return pd.Series(pd.array([pd.NA] * len(s), dtype="Int64"), index=s.index)
+    lower = float(observed.min()) if lower is None else float(lower)
+    upper = float(observed.max()) if upper is None else float(upper)
+    if not np.isfinite(lower) or not np.isfinite(upper) or lower > upper:
+        raise ValueError("lower and upper must be finite and lower <= upper")
     rng = np.random.default_rng(seed)
     scale = (upper - lower) / epsilon
-    out = s.clip(lower, upper) + rng.laplace(0.0, scale, size=len(s))
+    noise = rng.laplace(0.0, scale, size=len(s))
+    out = values.clip(lower, upper) + noise
     return out.clip(lower, upper).round(0).astype("Int64")
 
 
 def dp_histogram(s: pd.Series, epsilon: float, seed: int | None = None) -> pd.Series:
+    """Release a noisy histogram using sensitivity 1 for one-row changes."""
+    if not np.isfinite(epsilon) or epsilon <= 0:
+        raise ValueError("epsilon must be a positive finite number")
     rng = np.random.default_rng(seed)
     counts = s.value_counts()
     noisy = counts + rng.laplace(0.0, 1.0 / epsilon, size=len(counts))

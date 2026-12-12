@@ -48,34 +48,30 @@ def read_tabular_file(path: str | Path, nrows: int | None = None) -> pd.DataFram
         read_options = {
             "dtype": "string",
             "keep_default_na": False,
-            "engine": "c" if nrows == 0 else "python",
             "nrows": nrows,
         }
-        # UTF-8 is preferred; Windows-1258 is common for Vietnamese CSV exports.
+        # Excel commonly exports Vietnamese CSV files using Windows-1258.
+        # Try UTF-8 first, then Vietnamese Windows encoding, then Western Windows.
         for encoding in ("utf-8-sig", "cp1258", "cp1252"):
             try:
-                if ext == ".tsv":
-                    sep = "\t"
-                else:
-                    with path.open("r", encoding=encoding, newline="") as source:
-                        sample = source.read(8192)
-                    try:
-                        sep = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
-                    except csv.Error:
-                        sep = ","
-                df = pd.read_csv(path, sep=sep, encoding=encoding, **read_options)
+                with path.open("r", encoding=encoding, newline="") as source:
+                    sample = source.read(65536)
+                try:
+                    delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
+                except csv.Error:
+                    delimiter = "\t" if ext == ".tsv" else ","
+                df = pd.read_csv(path, sep=delimiter, encoding=encoding, **read_options)
                 break
             except UnicodeDecodeError:
-                continue
+                if encoding == "cp1252":
+                    raise ValueError(
+                        "Khong doc duoc ma hoa CSV. Hay luu tep thanh CSV UTF-8 trong Excel va tai len lai."
+                    )
             except pd.errors.ParserError as exc:
                 raise ValueError(
                     "CSV có số cột không đồng nhất. Kiểm tra dấu phân cách; "
                     "nếu nội dung một ô có dấu phẩy, hãy đặt nội dung đó trong dấu ngoặc kép."
                 ) from exc
-        else:
-            raise ValueError(
-                "Không đọc được mã hóa CSV. Hãy lưu tệp dưới dạng UTF-8 hoặc Windows-1258."
-            )
     elif ext in (".xlsx", ".xls"):
         df = pd.read_excel(path, dtype="string", keep_default_na=False, nrows=nrows)
     else:
@@ -90,19 +86,34 @@ def ingest_file(path: str):
 
 
 def ingest_sql(url: str, table: str | None = None, query: str | None = None):
-    from sqlalchemy import create_engine, text
+    from sqlalchemy import MetaData, Table, create_engine, select, text
 
     if (table is None) == (query is None):
         raise ValueError("Chỉ truyền một trong hai: table hoặc query")
     if table is not None:
-        if not re.fullmatch(r"[\w.]+", table):
+        if not re.fullmatch(r"\w+(?:\.\w+)?", table):
             raise ValueError("Tên bảng không hợp lệ")
-        query = f"SELECT * FROM {table}"
-    if not query.lstrip().lower().startswith("select"):
-        raise ValueError("Chỉ cho phép câu lệnh SELECT")
     engine = create_engine(url)
-    with engine.connect() as conn:
-        df = pd.read_sql(text(query), conn)
-    df = df.astype("string")
-    safe_url = engine.url.render_as_string(hide_password=True)
-    return _store(df, f"{safe_url} :: {query}", "sql")
+    try:
+        if table is not None:
+            parts = table.split(".", 1)
+            schema, table_name = (parts[0], parts[1]) if len(parts) == 2 else (None, parts[0])
+            metadata = MetaData()
+            reflected = Table(table_name, metadata, schema=schema, autoload_with=engine)
+            statement = select(reflected)
+            kind, source_detail = "sql_table", f"table={table}"
+        else:
+            statement_text = query.strip()
+            if statement_text.endswith(";"):
+                statement_text = statement_text[:-1].rstrip()
+            if not re.match(r"(?is)^select\b", statement_text) or ";" in statement_text:
+                raise ValueError("Chỉ cho phép một câu lệnh SELECT")
+            statement = text(statement_text)
+            kind, source_detail = "sql_query", "query=SELECT"
+        with engine.connect() as conn:
+            df = pd.read_sql(statement, conn)
+        df = df.astype("string")
+        # Never persist credentials, connection parameters or arbitrary SQL text/literals.
+        return _store(df, f"sqlalchemy:{engine.url.get_backend_name()} :: {source_detail}", kind)
+    finally:
+        engine.dispose()
