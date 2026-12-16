@@ -14,7 +14,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from starlette.concurrency import run_in_threadpool
 
-from anonymization import anonymize, tokenize
+from anonymization import DEFAULT_POLICY, anonymize, generalize_date, tokenize
 from cleaning import clean_and_standardize, save_silver, snake
 from config import GOLD, OUTPUT, SILVER
 from detection import detect, load_ner
@@ -77,7 +77,10 @@ button:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.04);b
 <label class="chart-choice"><input type="checkbox" name="figure" value="detection"> Hi&#7879;u qu&#7843; ph&#225;t hi&#7879;n PII (Precision / Recall / F1)</label>
 <label class="chart-choice"><input type="checkbox" name="figure" value="privacy_utility"> Privacy&#8211;utility khi &#7849;n danh</label>
 <label class="chart-choice"><input type="checkbox" name="figure" value="privacy_utility_generalization"> Privacy&#8211;utility theo m&#7913;c g&#7897;p tu&#7893;i</label>
+<label class="chart-choice"><input type="checkbox" name="figure" value="privacy_utility_generalization_before"> So s&#225;nh privacy&#8211;utility tr&#432;&#7899;c / sau khi g&#7897;p tu&#7893;i 5 n&#259;m</label>
+<label class="chart-choice"><input type="checkbox" name="figure" value="privacy_utility_admission_date"> Privacy&#8211;utility ng&#224;y nh&#7853;p vi&#7879;n theo th&#225;ng / qu&#253; / n&#259;m</label>
 <label class="chart-choice"><input type="checkbox" name="figure" value="risk_distribution"> Ph&#226;n b&#7889; r&#7911;i ro tr&#432;&#7899;c / sau &#7849;n danh</label>
+<label class="chart-choice"><input type="checkbox" name="figure" value="risk_distribution_detail"> C&#225;c m&#7913;c r&#7911;i ro &#237;t g&#7863;p (trung b&#236;nh / cao)</label>
 <label class="chart-choice"><input type="checkbox" name="figure" value="ml_utility"> Utility c&#7911;a ML tr&#432;&#7899;c / sau &#7849;n danh</label>
 <label class="chart-choice"><input type="checkbox" name="figure" value="confusion"> Confusion matrix</label>
 <button type="submit" class="full">V&#7869; h&#236;nh &#273;&#227; ch&#7885;n</button></form>
@@ -125,7 +128,7 @@ if(!selected.length){chartOutput.replaceChildren(el('p','Select at least one fig
 const submit=chartForm.querySelector('button');submit.disabled=true;chartOutput.replaceChildren(el('p','Generating figures...'));
 try{const fd=new FormData();selected.forEach(name=>fd.append('selected',name));fd.append('batch_id',activeBatchId);fd.append('truth',document.querySelector('#chart-truth').value);fd.append('utility_target',utilityTarget.value);const response=await fetch('/api/charts',{method:'POST',body:fd}),data=await response.json();if(!response.ok)throw new Error(data.detail||'Could not generate figures.');
 const content=document.createElement('div');content.style.cssText='display:grid;grid-template-columns:minmax(0,1fr);gap:18px';
-for(const chart of data.charts){const figure=document.createElement('figure'),img=document.createElement('img'),caption=el('figcaption',chart.title);img.src=chart.data_url||`${chart.url}?v=${Date.now()}`;img.alt=chart.title;img.style.cssText='display:block;width:100%;height:auto;border:1px solid #e1e8f0;border-radius:8px;background:#fff';img.onerror=()=>figure.replaceChildren(el('p',`Could not load chart image: ${chart.title}`,'error'));figure.append(img,caption);content.append(figure)}
+for(const chart of data.charts){const figure=document.createElement('figure'),img=document.createElement('img'),caption=el('figcaption',`${chart.title} — Saved: ${chart.saved_to}`);img.src=chart.data_url||`${chart.url}?v=${Date.now()}`;img.alt=chart.title;img.style.cssText='display:block;width:100%;height:auto;border:1px solid #e1e8f0;border-radius:8px;background:#fff';img.onerror=()=>figure.replaceChildren(el('p',`Could not load chart image: ${chart.title}`,'error'));figure.append(img,caption);if(chart.url){const link=document.createElement('a');link.href=chart.url;link.download=chart.filename;link.textContent='Download PNG';figure.append(link)}content.append(figure)}
 const messages=(data.unavailable||[]).map(item=>el('p',`${item.title}: ${item.reason}`,'muted'));if(!data.charts?.length&&!messages.length)messages.push(el('p','No chart was generated. Check the selected chart requirements and try again.','muted'));chartOutput.replaceChildren(...messages,...(data.charts.length?[content]:[]));
 }catch(err){chartOutput.replaceChildren(el('p',err.message,'error'))}finally{submit.disabled=false}});
 </script></body></html>"""
@@ -139,6 +142,44 @@ def _split_columns(value: str) -> list[str] | None:
     if isinstance(parsed, list):
         return [str(column) for column in parsed if str(column)] or None
     return [c.strip() for c in value.split(",") if c.strip()] or None
+
+
+def _date_values_as_days(series: pd.Series) -> pd.Series:
+    """Convert full dates and generalized YYYY / YYYY-MM values to day midpoints."""
+    values = []
+    for value in series:
+        if pd.isna(value):
+            values.append(np.nan)
+            continue
+        text = str(value).strip()
+        quarter_match = re.fullmatch(r"(\d{4})-?Q([1-4])", text, flags=re.IGNORECASE)
+        match = re.fullmatch(r"(\d{4})(?:-(\d{2}))?", text)
+        if quarter_match:
+            period = pd.Period(f"{quarter_match.group(1)}Q{quarter_match.group(2)}", freq="Q")
+            quarter_days = (period.end_time.normalize() - period.start_time).days + 1
+            stamp = period.start_time + pd.Timedelta(days=(quarter_days - 1) / 2)
+        elif match and match.group(2):
+            period = pd.Period(text, freq="M")
+            stamp = period.start_time + pd.Timedelta(days=(period.days_in_month - 1) / 2)
+        elif match:
+            period = pd.Period(text, freq="Y")
+            days_in_year = 366 if period.start_time.is_leap_year else 365
+            stamp = period.start_time + pd.Timedelta(days=(days_in_year - 1) / 2)
+        else:
+            stamp = pd.Timestamp(value)
+        values.append(stamp.value / 86_400_000_000_000)
+    return pd.Series(values, index=series.index, dtype=float)
+
+
+def _normalized_date_utility(before: pd.Series, after: pd.Series) -> dict:
+    original = _date_values_as_days(before)
+    anonymized = _date_values_as_days(after)
+    valid = original.notna() & anonymized.notna()
+    date_range = float(original.max() - original.min()) if original.notna().any() else 0.0
+    if not np.isfinite(date_range) or date_range <= 0:
+        date_range = 1.0
+    error = float((original[valid] - anonymized[valid]).abs().mean() / date_range) if valid.any() else 0.0
+    return {"record_mae_norm": error, "rows_compared": int(valid.sum())}
 
 
 def _run_pipeline(path: Path, use_ner: bool, quasi_identifiers: str = "",
@@ -165,7 +206,35 @@ def _process_ingested(raw, batch_dir, use_ner: bool, quasi_identifiers: str = ""
         raise ValueError("Input already contains patient_token; rename it or select another source column")
     if patient_id_column and not any(f["column"] == patient_id_column for f in findings):
         findings.append({"column": patient_id_column, "type": "ID", "scope": "column", "score": 1.0, "method": "selected_patient_id"})
-    anonymized, applied = anonymize(silver, findings, key)
+    qi_requested = _split_columns(quasi_identifiers) or []
+    selected_age_columns = {
+        item["column"] for item in findings
+        if item.get("type") == "AGE" and item.get("column") in qi_requested
+        and item.get("column") in silver.columns
+        and pd.api.types.is_numeric_dtype(silver[item["column"]])
+    }
+    selected_date_columns = {
+        column for column in qi_requested
+        if column in silver.columns and pd.api.types.is_datetime64_any_dtype(silver[column])
+    }
+    policy_overrides = {}
+    if selected_age_columns:
+        policy_overrides["AGE"] = ("generalize_numeric", {"width": 5})
+    if selected_date_columns:
+        policy_overrides["DATE"] = ("generalize_date", {"level": "month"})
+        policy_overrides["DOB"] = ("generalize_date", {"level": "month"})
+    policy = {**DEFAULT_POLICY, **policy_overrides} if policy_overrides else None
+    findings_to_anonymize = [
+        item for item in findings
+        if item.get("type") != "AGE" or item.get("column") in selected_age_columns
+    ]
+    findings_to_anonymize.extend(
+        {"column": column, "type": "DATE", "scope": "column", "score": 1.0,
+         "method": "selected_date_quasi_identifier"}
+        for column in selected_date_columns
+        if not any(item.get("column") == column for item in findings_to_anonymize)
+    )
+    anonymized, applied = anonymize(silver, findings_to_anonymize, key, policy=policy)
     if patient_id_column:
         source_ids = silver[patient_id_column]
         anonymized["patient_token"] = source_ids.map(
@@ -474,14 +543,111 @@ def _chart_data_for_upload(batch_id: str, truth: str, selected: list[str], utili
             except (KeyError, TypeError, ValueError) as exc:
                 unavailable.append({"name": "privacy_utility_generalization", "reason": f"Could not calculate generalization curve: {exc}"})
 
-    if "risk_distribution" in selected or "confusion" in selected:
+    if "privacy_utility_generalization_before" in selected:
+        qi = evaluation.get("privacy_before", {}).get("quasi_identifier_columns", [])
+        sa = evaluation.get("privacy_before", {}).get("sensitive_attribute_columns", [])
+        silver = pd.read_parquet(silver_path)
+        age_findings = [item for item in artifacts.get("detection", [])
+                        if item.get("type") == "AGE" and item.get("column") in qi
+                        and item.get("column") in silver.columns
+                        and pd.api.types.is_numeric_dtype(silver[item["column"]])]
+        if not qi:
+            unavailable.append({"name": "privacy_utility_generalization_before", "reason": "Choose quasi-identifiers when uploading the file to calculate record-level privacy risk."})
+        elif not age_findings:
+            unavailable.append({"name": "privacy_utility_generalization_before", "reason": "Choose a numeric age column as a quasi-identifier to compare its privacy and utility before and after anonymization."})
+        else:
+            from utility_stats import column_utility, privacy_metrics
+
+            age_column = age_findings[0]["column"]
+            try:
+                anonymized = pd.read_parquet(anonymized_path)
+                after = anonymized.copy()
+                age_was_generalized = any(
+                    item.get("column") == age_column
+                    and item.get("type") == "AGE"
+                    and item.get("method") == "generalize_numeric"
+                    and item.get("width") == 5
+                    for item in artifacts.get("anonymization", [])
+                )
+                result["generalization_before"] = {
+                    "numeric_column": age_column,
+                    "qi_columns": qi,
+                    "rows": [
+                        {
+                            "config": "default",
+                            "label": "Before anonymization",
+                            "privacy": privacy_metrics(silver, qi, sa, 0),
+                            "columns": {age_column: column_utility(silver[age_column], silver[age_column])},
+                        },
+                        {
+                            "config": "age_band_5",
+                            "label": ("After anonymization (5-year band)" if age_was_generalized
+                                      else "After anonymization (age unchanged)"),
+                            "privacy": privacy_metrics(after, qi, sa, 0),
+                            "columns": {age_column: column_utility(silver[age_column], after[age_column])},
+                        },
+                    ],
+                }
+            except (KeyError, TypeError, ValueError) as exc:
+                unavailable.append({"name": "privacy_utility_generalization_before", "reason": f"Could not calculate pre-anonymization generalization curve: {exc}"})
+
+    if "privacy_utility_admission_date" in selected:
+        qi = evaluation.get("privacy_before", {}).get("quasi_identifier_columns", [])
+        sa = evaluation.get("privacy_before", {}).get("sensitive_attribute_columns", [])
+        silver = pd.read_parquet(silver_path)
+        date_column = "date_of_admission"
+        if date_column not in qi:
+            unavailable.append({"name": "privacy_utility_admission_date", "reason": "Select date_of_admission as a quasi-identifier when uploading the file."})
+        elif date_column not in silver.columns or not pd.api.types.is_datetime64_any_dtype(silver[date_column]):
+            unavailable.append({"name": "privacy_utility_admission_date", "reason": "date_of_admission must be parsed as a date column to measure generalization."})
+        else:
+            from utility_stats import privacy_metrics
+
+            try:
+                anonymized = pd.read_parquet(anonymized_path)
+                date_was_generalized = any(
+                    item.get("column") == date_column
+                    and item.get("method") == "generalize_date"
+                    and item.get("level") == "month"
+                    for item in artifacts.get("anonymization", [])
+                )
+                date_frames = {}
+                date_frames["month"] = anonymized if date_was_generalized else silver.assign(
+                    **{date_column: generalize_date(silver[date_column], "month")}
+                )
+                for level in ("quarter", "year"):
+                    date_frames[level] = silver.copy()
+                    date_frames[level][date_column] = generalize_date(silver[date_column], level)
+                rows = [{
+                    "config": "exact",
+                    "label": "Exact date (before anonymization)",
+                    "privacy": privacy_metrics(silver, qi, sa, 0),
+                    "columns": {date_column: _normalized_date_utility(silver[date_column], silver[date_column])},
+                }]
+                for level in ("month", "quarter", "year"):
+                    frame = date_frames[level]
+                    is_actual_month = level == "month" and date_was_generalized
+                    rows.append({
+                        "config": f"{level}_generalization",
+                        "label": ("Month (actual output)" if is_actual_month else f"{level.capitalize()}-level"),
+                        "privacy": privacy_metrics(frame, qi, sa, 0),
+                        "columns": {date_column: _normalized_date_utility(silver[date_column], frame[date_column])},
+                    })
+                result["admission_date_utility"] = {
+                    "date_column": date_column,
+                    "rows": rows,
+                }
+            except (KeyError, TypeError, ValueError) as exc:
+                unavailable.append({"name": "privacy_utility_admission_date", "reason": f"Could not calculate admission-date privacy and utility: {exc}"})
+
+    if "risk_distribution" in selected or "risk_distribution_detail" in selected or "confusion" in selected:
         from risk import score_records
 
         qi = evaluation.get("privacy_before", {}).get("quasi_identifier_columns", [])
         sa = evaluation.get("privacy_before", {}).get("sensitive_attribute_columns", [])
         if not qi:
             unavailable.extend({"name": name, "reason": "Choose quasi-identifiers when uploading the file to calculate record-level risk."}
-                               for name in ("risk_distribution", "confusion") if name in selected)
+                               for name in ("risk_distribution", "risk_distribution_detail", "confusion") if name in selected)
         else:
             silver = pd.read_parquet(silver_path)
             anonymized = pd.read_parquet(anonymized_path)
@@ -492,7 +658,13 @@ def _chart_data_for_upload(batch_id: str, truth: str, selected: list[str], utili
                 scored[tag] = score_records(frame, qi, sa)
                 distribution = {level_names[i]: float((scored[tag]["level"] == i).mean())
                                 for i in range(3)}
-                result["risk"][tag] = {"dataset": {"distribution": distribution}}
+                counts = {level_names[i]: int((scored[tag]["level"] == i).sum())
+                          for i in range(3)}
+                result["risk"][tag] = {"dataset": {
+                    "distribution": distribution,
+                    "record_counts": counts,
+                    "record_count": int(len(scored[tag])),
+                }}
 
             if "confusion" in selected and qi:
                 try:
@@ -544,25 +716,31 @@ async def generate_selected_charts(batch_id: str = Form(...), selected: list[str
         )
         unavailable_names = {item["name"] for item in unavailable}
         renderable = [name for name in selected if name not in unavailable_names]
-        with tempfile.TemporaryDirectory(prefix=f"charts_{batch_id}_") as temp_dir:
-            paths, chart_unavailable = await run_in_threadpool(
-                make_thesis_charts, report, Path(temp_dir), renderable
-            )
-            unavailable.extend(chart_unavailable)
-            chart_names = {
-                "detection_performance": "detection",
-                "privacy_utility": "privacy_utility",
-                "privacy_utility_generalization": "privacy_utility_generalization",
-                "risk_distribution": "risk_distribution",
-                "ml_utility": "ml_utility",
-                "confusion_matrix": "confusion",
-            }
-            charts = [{
-                "filename": path.name,
-                "title": (f"{FIGURES[chart_names[path.stem]]} — {report['_source'].get('source_file') or 'upload'} "
-                          f"(batch {batch_id}; QI: {', '.join(report['_source'].get('qi_columns', [])) or 'none'})"),
-                "data_url": "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii"),
-            } for path in paths if path.stem in chart_names]
+        chart_dir = OUTPUT / batch_id / "charts"
+        paths, chart_unavailable = await run_in_threadpool(
+            make_thesis_charts, report, chart_dir, renderable
+        )
+        unavailable.extend(chart_unavailable)
+        chart_names = {
+            "detection_performance": "detection",
+            "privacy_utility": "privacy_utility",
+            "privacy_utility_generalization": "privacy_utility_generalization",
+            "privacy_utility_generalization_before": "privacy_utility_generalization_before",
+            "privacy_utility_admission_date": "privacy_utility_admission_date",
+            "privacy_utility_generalization_after": "privacy_utility_generalization",
+            "risk_distribution": "risk_distribution",
+            "risk_distribution_detail": "risk_distribution_detail",
+            "ml_utility": "ml_utility",
+            "confusion_matrix": "confusion",
+        }
+        charts = [{
+            "filename": path.name,
+            "title": (f"{FIGURES[chart_names[path.stem]]} {('Before anonymization' if path.stem.endswith('_before') and path.stem != 'privacy_utility_generalization_before' else 'After anonymization' if path.stem.endswith('_after') else '')} — {report['_source'].get('source_file') or 'upload'} "
+                      f"(batch {batch_id}; QI: {', '.join(report['_source'].get('qi_columns', [])) or 'none'})"),
+            "url": f"/charts/{batch_id}/{path.name}",
+            "saved_to": path.relative_to(Path(__file__).resolve().parent).as_posix(),
+            "data_url": "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii"),
+        } for path in paths if path.stem in chart_names]
         return {
             "charts": charts,
             "unavailable": [
@@ -579,9 +757,28 @@ async def generate_selected_charts(batch_id: str = Form(...), selected: list[str
         raise HTTPException(500, f"Could not generate selected figures: {type(exc).__name__}: {exc}") from exc
 
 
+@app.get("/charts/{batch_id}/{name}")
+def get_upload_chart(batch_id: str, name: str):
+    if not re.fullmatch(r"\d{8}_\d{6}(?:_\d{6})?", batch_id):
+        raise HTTPException(404, "Chart not found.")
+    allowed = {"detection_performance.png", "privacy_utility.png",
+               "privacy_utility_generalization.png", "risk_distribution.png",
+               "privacy_utility_generalization_before.png",
+               "privacy_utility_admission_date.png",
+               "privacy_utility_generalization_after.png",
+               "risk_distribution_detail.png",
+               "ml_utility.png", "confusion_matrix.png"}
+    if name not in allowed:
+        raise HTTPException(404, "Chart not found.")
+    path = OUTPUT / batch_id / "charts" / name
+    if not path.is_file():
+        raise HTTPException(404, "Chart not found.")
+    return FileResponse(path, media_type="image/png", filename=name)
+
+
 @app.post("/api/summary/charts")
 async def generate_summary_charts(summary_name: str = Form(...), selected: list[str] = Form(...)):
-    """Render figures directly from run_all's summary.json without keeping image files."""
+    """Render and save figures directly from run_all's summary.json."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", summary_name) or summary_name in {".", ".."}:
         raise HTTPException(400, "Invalid summary name.")
     unknown = sorted(set(selected) - set(FIGURES))
@@ -594,22 +791,28 @@ async def generate_summary_charts(summary_name: str = Form(...), selected: list[
         raise HTTPException(404, "Could not find summary.json for this dataset.")
     try:
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
-        with tempfile.TemporaryDirectory(prefix="summary_charts_") as temp_dir:
-            paths, unavailable = await run_in_threadpool(
-                make_thesis_charts, summary, Path(temp_dir), selected
-            )
-            charts = []
-            for path in paths:
-                image_bytes = path.read_bytes()
-                chart_id = path.stem
-                chart_name = next((key for key in FIGURES if key == chart_id or
-                                   (key == "detection" and chart_id == "detection_performance") or
-                                   (key == "confusion" and chart_id == "confusion_matrix")), None)
-                charts.append({
-                    "filename": path.name,
-                    "title": FIGURES.get(chart_name, path.stem),
-                    "data_url": "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii"),
-                })
+        chart_dir = summary_path.parent / "charts"
+        paths, unavailable = await run_in_threadpool(
+            make_thesis_charts, summary, chart_dir, selected
+        )
+        charts = []
+        for path in paths:
+            image_bytes = path.read_bytes()
+            chart_id = path.stem
+            chart_name = next((key for key in FIGURES if key == chart_id or
+                               (key == "detection" and chart_id == "detection_performance") or
+                               (key == "privacy_utility_generalization_before" and chart_id == "privacy_utility_generalization_before") or
+                               (key == "privacy_utility_generalization" and chart_id in {
+                                   "privacy_utility_generalization_before", "privacy_utility_generalization_after"
+                               }) or
+                               (key == "confusion" and chart_id == "confusion_matrix")), None)
+            charts.append({
+                "filename": path.name,
+                "title": FIGURES.get(chart_name, path.stem) + (f" ({'Before' if chart_id.endswith('_before') else 'After'} anonymization)" if chart_id.endswith(("_before", "_after")) else ""),
+                "url": f"/summary-charts/{summary_name}/{path.name}",
+                "saved_to": path.relative_to(Path(__file__).resolve().parent).as_posix(),
+                "data_url": "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii"),
+            })
         return {
             "charts": charts,
             "unavailable": [
@@ -623,6 +826,26 @@ async def generate_summary_charts(summary_name: str = Form(...), selected: list[
         raise
     except Exception as exc:
         raise HTTPException(500, f"Could not render summary charts: {type(exc).__name__}: {exc}") from exc
+
+
+@app.get("/summary-charts/{summary_name}/{name}")
+def get_summary_chart(summary_name: str, name: str):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", summary_name) or summary_name in {".", ".."}:
+        raise HTTPException(404, "Chart not found.")
+    allowed = {"detection_performance.png", "privacy_utility.png",
+               "privacy_utility_generalization.png", "risk_distribution.png",
+               "privacy_utility_generalization_before.png",
+               "privacy_utility_admission_date.png",
+               "privacy_utility_generalization_after.png",
+               "risk_distribution_detail.png",
+               "ml_utility.png", "confusion_matrix.png"}
+    if name not in allowed:
+        raise HTTPException(404, "Chart not found.")
+    roots = (GOLD / summary_name / "summary", Path(__file__).resolve().parent / "reports" / summary_name / "summary")
+    path = next((root / "charts" / name for root in roots if (root / "charts" / name).is_file()), None)
+    if path is None:
+        raise HTTPException(404, "Chart not found.")
+    return FileResponse(path, media_type="image/png", filename=name)
 
 
 @app.get("/download/{batch_id}/{name}")

@@ -82,3 +82,12 @@ The `attack_success` output from `risk.py` is a toy stochastic estimate using hi
 In the upload UI/API, set `patient_id_column` to the source patient identifier column (for example, `patient_id` or `ma_bn`). The pipeline adds an HMAC `patient_token` (`BN_...`) to `anonymized.csv` and masks the original ID column. Rows with the same source ID receive the same token. Use a stable patient ID, not a name.
 
 In PowerShell, set `$env:PII_TOKEN_KEY = "your-long-random-secret"` before starting the API and reuse that same secret each time. If unset, a temporary key is generated and tokens only work within that batch. Tokens are one-way; no identity mapping table is created.
+
+## Risk distribution chart
+
+The risk distribution figure has a full-distribution panel and a count zoom for the medium and high classes. FastAPI also offers the count zoom as a separate figure. Exact record counts are stored in `summary.json` under `risk.before.dataset.record_counts` and `risk.after.dataset.record_counts`.
+
+- `python make_charts.py --name <dataset>` saves the figure to `data/gold/<dataset>/summary/charts/fig3_risk_distribution.png`.
+- FastAPI upload charts are saved to `data/output/<batch_id>/charts/risk_distribution.png`. The upload UI displays the chart and provides a PNG link; the API returns `/charts/<batch_id>/risk_distribution.png`.
+- The separate medium/high chart is saved beside it as `risk_distribution_detail.png` and can be selected independently in the FastAPI chart form.
+- FastAPI charts rendered from a saved summary are stored in `data/gold/<dataset>/summary/charts/` (or `reports/<dataset>/summary/charts/` when using a report fallback).

@@ -42,6 +42,8 @@ def generalize_date(s: pd.Series, level: str = "year") -> pd.Series:
         return s.dt.year.astype("Int64").astype("string")
     if level == "month":
         return s.dt.to_period("M").astype("string")
+    if level == "quarter":
+        return s.dt.to_period("Q").astype("string")
     raise ValueError(level)
 
 

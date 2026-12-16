@@ -10,7 +10,7 @@ from detection import detect, load_ner
 from detection_eval import run as detection_run
 from gold import GOLD, assess
 from ingestion import ingest_file
-from risk import dataset_risk, score_records, validate
+from risk import LEVELS, dataset_risk, score_records, validate
 from risk_classifier import run_experiment
 from utility import apply_config
 from utility_stats import run as stats_run
@@ -75,6 +75,11 @@ def run_all(silver, cleaning, findings, qi, sa, numeric, groups=(), truth=None, 
             "dataset": dataset_risk(scored[tag], unmasked),
             "validation": validate(df, qi, sa, scored[tag], seed),
         }
+        res["risk"][tag]["dataset"]["record_counts"] = {
+            level: int((scored[tag]["level"] == index).sum())
+            for index, level in enumerate(LEVELS)
+        }
+        res["risk"][tag]["dataset"]["record_count"] = int(len(scored[tag]))
     times["risk"] = round(time.perf_counter() - t0, 1)
 
     if utility_target:

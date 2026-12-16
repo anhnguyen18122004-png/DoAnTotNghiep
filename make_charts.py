@@ -8,6 +8,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from config import DATA
+from risk_chart import plot_risk_distribution
 
 GOLD = DATA / "gold"
 C_BEFORE, C_AFTER = "#C0504D", "#4F81BD"
@@ -74,20 +75,7 @@ def chart_tradeoff(res, out):
 
 
 def chart_risk_distribution(res, out):
-    fig, ax = plt.subplots(figsize=(8, 2.8))
-    for i, (tag, label) in enumerate((("after", "Sau ẩn danh"), ("before", "Trước ẩn danh"))):
-        dist = res["risk"][tag]["dataset"]["distribution"]
-        left = 0.0
-        for lvl, v in dist.items():
-            ax.barh(i, v * 100, left=left, color=C_LEVEL[lvl], label=lvl if i == 0 else None)
-            if v >= 0.04:
-                ax.text(left + v * 50, i, f"{v:.1%}", ha="center", va="center", fontsize=9)
-            left += v * 100
-    ax.set_yticks([0, 1], ["Sau ẩn danh", "Trước ẩn danh"])
-    ax.set_xlabel("% bản ghi")
-    ax.set_xlim(0, 100)
-    ax.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.28), frameon=False)
-    return _save(fig, out / "fig3_risk_distribution.png")
+    return plot_risk_distribution(res["risk"], out, "fig3_risk_distribution.png")
 
 
 def chart_ml(res, out):

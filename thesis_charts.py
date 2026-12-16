@@ -6,13 +6,19 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import FuncFormatter
+
+from risk_chart import plot_rare_risk_counts, plot_risk_distribution
 
 
 FIGURES = {
     "detection": "PII detection performance (Precision / Recall / F1)",
     "privacy_utility": "Privacy and utility after anonymization",
     "privacy_utility_generalization": "Privacy–utility across generalization levels",
-    "risk_distribution": "Risk distribution before and after anonymization",
+    "privacy_utility_generalization_before": "Privacy–utility before and after age anonymization",
+    "privacy_utility_admission_date": "Privacy–utility before and after admission-date generalization",
+    "risk_distribution": "Risk distribution before and after anonymization (with rare-class zoom)",
+    "risk_distribution_detail": "Medium and high risk records (count zoom)",
     "ml_utility": "ML utility before and after anonymization",
     "confusion": "Confusion matrix",
 }
@@ -141,32 +147,123 @@ def _privacy_utility_generalization(report, out):
     return _save(fig, out, "privacy_utility_generalization.png")
 
 
+def _privacy_utility_generalization_before(report, out):
+    """Compare the original age values with the actual five-year anonymized values."""
+    experiment = report.get("generalization_before", {})
+    rows = experiment.get("rows") or report.get("anonymization", [])
+    rows = [r for r in rows if r.get("config") in {"default", "age_band_5"}]
+    if not rows:
+        rows = [dict(row, config="default") if row.get("config") == "original" else row
+                for row in report.get("anonymization", [])
+                if row.get("config") in {"original", "age_band_5"}]
+    if not rows:
+        raise ValueError("Summary này không có dữ liệu generalization trước ẩn danh.")
+    columns = rows[0].get("columns", {})
+    col = experiment.get("numeric_column") or next((name for name in columns if name.lower() in {"age", "age_years", "tuoi"}), None)
+    col = col or next(iter(columns), None)
+    if not col or any(col not in row.get("columns", {}) for row in rows):
+        raise ValueError("Không có cột số được đo xuyên suốt các mức generalization trước ẩn danh.")
+
+    before_row = next((r for r in rows if r["config"] == "default"), None)
+    after_row = next((r for r in rows if r["config"] == "age_band_5"), None)
+    if before_row is None or after_row is None:
+        raise ValueError("Cần có dữ liệu trước ẩn danh và sau khi gộp tuổi 5 năm để so sánh.")
+    points = [
+        (before_row, "Before anonymization", COLORS["before"]),
+        (after_row, "After anonymization (5-year band)", COLORS["after"]),
+    ]
+    x = [row["privacy"]["avg_risk"] for row, _, _ in points]
+    y = [row["columns"][col]["record_mae_norm"] * 100 for row, _, _ in points]
+    fig, ax = plt.subplots(figsize=(8.5, 5.2))
+    same_result = np.isclose(x[0], x[1]) and np.isclose(y[0], y[1])
+    if same_result:
+        ax.scatter(x[0], y[0], s=115, color="#8064A2",
+                   label="Before and after (overlap)", zorder=2)
+        ax.annotate(f"Before = after\nRisk: {x[0]:.4g} | Error: {y[0]:.2f}%",
+                    (x[0], y[0]), xytext=(10, 12), textcoords="offset points",
+                    ha="left", va="bottom", fontsize=10)
+    else:
+        order = sorted(range(len(points)), key=lambda i: x[i])
+        ax.plot([x[i] for i in order], [y[i] for i in order], color="#9AA6B2", linewidth=1.8,
+                linestyle="--", zorder=1)
+        offsets = [(-8, 12), (8, 12)]
+        for index, (_, label, color) in enumerate(points):
+            ax.scatter(x[index], y[index], s=95, color=color, label=label, zorder=2)
+            ax.annotate(f"{label}\nRisk: {x[index]:.4g} | Error: {y[index]:.2f}%",
+                        (x[index], y[index]), xytext=offsets[index], textcoords="offset points",
+                        ha="right" if index == 0 else "left", va="bottom", fontsize=9)
+    x_min, x_max = min(x), max(x)
+    x_pad = max((x_max - x_min) * 0.35, x_max * 0.08, 1e-6)
+    ax.set_xlim(max(0, x_min - x_pad), x_max + x_pad)
+    y_max = max(y)
+    if same_result:
+        y_pad = max(y_max * 0.2, 0.02)
+        ax.set_ylim(y_max - y_pad, y_max + y_pad)
+    else:
+        ax.set_ylim(min(0, min(y) - max(y_max * 0.15, 0.1)), y_max + max(y_max * 0.35, 0.3))
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:.4g}"))
+    ax.set_xlabel("Average re-identification risk (lower is better)")
+    ax.set_ylabel(f"Normalized {col} record error (%)")
+    ax.set_title("Privacy-utility before and after age anonymization")
+    ax.legend(loc="best", frameon=False)
+    ax.grid(axis="both", alpha=0.2)
+    return _save(fig, out, "privacy_utility_generalization_before.png")
+
+
+def _privacy_utility_admission_date(report, out):
+    experiment = report.get("admission_date_utility", {})
+    rows = experiment.get("rows", [])
+    expected = {"exact", "month_generalization", "quarter_generalization", "year_generalization"}
+    by_config = {row.get("config"): row for row in rows}
+    if not expected.issubset(by_config):
+        raise ValueError("Cần dữ liệu ngày nhập viện ở mức gốc, tháng, quý và năm.")
+
+    col = experiment.get("date_column", "date_of_admission")
+    points = [(by_config["exact"], "Exact date (before anonymization)", COLORS["before"])]
+    points.extend(
+        (by_config[f"{level}_generalization"],
+         by_config[f"{level}_generalization"].get("label", f"{level.capitalize()}-level"),
+         color)
+        for level, color in (("month", "#4F81BD"), ("quarter", "#70AD47"), ("year", "#8064A2"))
+    )
+    x = [row["privacy"]["avg_risk"] for row, _, _ in points]
+    y = [row["columns"][col]["record_mae_norm"] * 100 for row, _, _ in points]
+    fig, ax = plt.subplots(figsize=(8.5, 5.2))
+    ax.plot(x, y, color="#9AA6B2", linewidth=1.8, linestyle="--", zorder=1)
+    offsets = [(8, 8), (8, 8), (8, 8), (8, 8)]
+    for index, (_, label, color) in enumerate(points):
+        ax.scatter(x[index], y[index], s=85, color=color, label=label, zorder=2)
+        ax.annotate(f"{label}\nRisk: {x[index]:.4g} | Error: {y[index]:.2f}%",
+                    (x[index], y[index]), xytext=offsets[index], textcoords="offset points",
+                    ha="left", va="bottom", fontsize=8.5)
+
+    if all(value > 0 for value in x):
+        ax.set_xscale("log")
+        ticks = sorted(set(x))
+        ax.set_xticks(ticks, [f"{value:.3g}" for value in ticks])
+    y_max = max(y)
+    ax.set_ylim(0, y_max + max(y_max * 0.25, 0.3))
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:.4g}"))
+    ax.set_xlabel("Average re-identification risk (lower is better)")
+    ax.set_ylabel("Normalized admission-date error (%)")
+    ax.set_title("Privacy-utility across admission-date generalization levels")
+    ax.legend(loc="upper right", frameon=False, fontsize=8)
+    ax.grid(axis="both", alpha=0.2)
+    return _save(fig, out, "privacy_utility_admission_date.png")
+
+
 def _risk_distribution(report, out):
     risk = report.get("risk")
     if not risk:
         raise ValueError("Báo cáo không có phân bố mức rủi ro.")
-    tags = [("before", "Before anonymization"), ("after", "After anonymization")]
-    levels = list(risk["before"]["dataset"]["distribution"])
-    colors = ["#70AD47", "#FFC000", "#C0504D"]
-    fig, ax = plt.subplots(figsize=(10, 3.5))
-    for i, (tag, label) in enumerate(tags):
-        dist = risk[tag]["dataset"]["distribution"]
-        left = 0
-        for j, level in enumerate(levels):
-            value = dist.get(level, 0) * 100
-            ax.barh(i, value, left=left, color=colors[j % len(colors)], label=level if i == 0 else None)
-            if value >= 4:
-                ax.text(left + value / 2, i, f"{value:.1f}%", ha="center", va="center", fontsize=9)
-            left += value
-        summary = "   |   ".join(f"{level}: {dist.get(level, 0) * 100:.1f}%" for level in levels)
-        ax.text(102, i, summary, ha="left", va="center", fontsize=8.5, color="#344a63")
-    ax.set_yticks([0, 1], [label for _, label in tags])
-    ax.set_xlim(0, 154)
-    ax.set_xticks(np.arange(0, 101, 20))
-    ax.set_xlabel("Records (%)")
-    ax.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.28), frameon=False)
-    ax.set_title("Record risk distribution")
-    return _save(fig, out, "risk_distribution.png")
+    return plot_risk_distribution(risk, out, "risk_distribution.png")
+
+
+def _risk_distribution_detail(report, out):
+    risk = report.get("risk")
+    if not risk:
+        raise ValueError("Risk distribution is unavailable for this upload.")
+    return plot_rare_risk_counts(risk, out, "risk_distribution_detail.png")
 
 
 def _ml_utility(report, out):
@@ -254,7 +351,10 @@ RENDERERS = {
     "detection": _detection,
     "privacy_utility": _privacy_utility,
     "privacy_utility_generalization": _privacy_utility_generalization,
+    "privacy_utility_generalization_before": _privacy_utility_generalization_before,
+    "privacy_utility_admission_date": _privacy_utility_admission_date,
     "risk_distribution": _risk_distribution,
+    "risk_distribution_detail": _risk_distribution_detail,
     "ml_utility": _ml_utility,
     "confusion": _confusion,
 }
