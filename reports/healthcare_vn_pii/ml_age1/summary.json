@@ -1,0 +1,1077 @@
+{
+  "anonymization": [
+    {
+      "config": "original",
+      "privacy": {
+        "avg_risk": 0.0028,
+        "pct_unique": 0.0,
+        "pct_k_ge_5": 0.9999,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        }
+      },
+      "group_mean_err": {}
+    },
+    {
+      "config": "default",
+      "privacy": {
+        "avg_risk": 0.0028,
+        "pct_unique": 0.0,
+        "pct_k_ge_5": 0.9999,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        }
+      },
+      "group_mean_err": {}
+    },
+    {
+      "config": "age_band_5",
+      "privacy": {
+        "avg_risk": 0.0006,
+        "pct_unique": 0.0,
+        "pct_k_ge_5": 1.0,
+        "level": "Thấp"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0004,
+          "std_rel_err": 0.0041,
+          "ks": 0.0305,
+          "record_mae_norm": 0.016,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        }
+      },
+      "group_mean_err": {}
+    },
+    {
+      "config": "age_band_10",
+      "privacy": {
+        "avg_risk": 0.0003,
+        "pct_unique": 0.0,
+        "pct_k_ge_5": 1.0,
+        "level": "Thấp"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0007,
+          "std_rel_err": 0.0151,
+          "ks": 0.076,
+          "record_mae_norm": 0.0329,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        }
+      },
+      "group_mean_err": {}
+    },
+    {
+      "config": "age_band_20",
+      "privacy": {
+        "avg_risk": 0.0002,
+        "pct_unique": 0.0,
+        "pct_k_ge_5": 1.0,
+        "level": "Thấp"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0058,
+          "std_rel_err": 0.0434,
+          "ks": 0.1505,
+          "record_mae_norm": 0.0697,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        }
+      },
+      "group_mean_err": {}
+    },
+    {
+      "config": "dp_100.0",
+      "privacy": {
+        "avg_risk": 0.0028,
+        "pct_unique": 0.0,
+        "pct_k_ge_5": 0.9999,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        }
+      },
+      "group_mean_err": {}
+    },
+    {
+      "config": "dp_10.0",
+      "privacy": {
+        "avg_risk": 0.0028,
+        "pct_unique": 0.0,
+        "pct_k_ge_5": 0.9999,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        }
+      },
+      "group_mean_err": {}
+    },
+    {
+      "config": "dp_1.0",
+      "privacy": {
+        "avg_risk": 0.0028,
+        "pct_unique": 0.0,
+        "pct_k_ge_5": 0.9999,
+        "level": "Cao"
+      },
+      "columns": {
+        "age": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        },
+        "billing_amount": {
+          "mean_rel_err": 0.0,
+          "std_rel_err": 0.0,
+          "ks": 0.0,
+          "record_mae_norm": 0.0,
+          "rows_compared": 55500,
+          "missing_rate_before": 0.0,
+          "missing_rate_after": 0.0
+        }
+      },
+      "group_mean_err": {}
+    }
+  ],
+  "risk": {
+    "before": {
+      "assessment": {
+        "profile": {
+          "n_rows": 55500,
+          "n_cols": 20,
+          "missing_rate": 0.0,
+          "duplicate_rate": 0.0,
+          "n_pii_cols": 8,
+          "n_pii_unmasked": 8,
+          "pii_types": [
+            "ADDRESS",
+            "AGE",
+            "CCCD",
+            "EMAIL",
+            "PERSON",
+            "PHONE"
+          ]
+        },
+        "k_anonymity": {
+          "qi": [
+            "age",
+            "gender"
+          ],
+          "n_classes": 154,
+          "k_min": 4,
+          "pct_unique": 0.0,
+          "pct_k_ge_2": 1.0,
+          "pct_k_ge_5": 0.9999,
+          "pct_k_ge_10": 0.9994,
+          "avg_risk": 0.0028,
+          "max_risk": 0.25
+        },
+        "l_diversity": [
+          {
+            "sa": "medical_condition",
+            "l_min": 4,
+            "mean_l": 5.998,
+            "pct_homogeneous": 0.0
+          }
+        ]
+      },
+      "dataset": {
+        "level": "Cao",
+        "avg_risk": 0.0028,
+        "distribution": {
+          "Thấp": 0.9994,
+          "Trung bình": 0.0005,
+          "Cao": 0.0001
+        },
+        "n_pii_unmasked": 8,
+        "attack_method_note": "simulate_attack is a toy stochastic heuristic with per-record hit probability 1/class_size; it is not an empirical re-identification attack or evidence of attack resistance"
+      },
+      "validation": {
+        "attack_success": {
+          "Thấp": 0.0027,
+          "Trung bình": 0.172,
+          "Cao": 0.2375
+        },
+        "monotonic": true,
+        "stability": {
+          "k4-8": 0.9997,
+          "k6-12": 0.9998
+        }
+      }
+    },
+    "after": {
+      "assessment": {
+        "profile": {
+          "n_rows": 55500,
+          "n_cols": 20,
+          "missing_rate": 0.0,
+          "duplicate_rate": 0.0,
+          "n_pii_cols": 8,
+          "n_pii_unmasked": 0,
+          "pii_types": [
+            "ADDRESS",
+            "AGE",
+            "CCCD",
+            "EMAIL",
+            "PERSON",
+            "PHONE"
+          ]
+        },
+        "k_anonymity": {
+          "qi": [
+            "age",
+            "gender"
+          ],
+          "n_classes": 154,
+          "k_min": 4,
+          "pct_unique": 0.0,
+          "pct_k_ge_2": 1.0,
+          "pct_k_ge_5": 0.9999,
+          "pct_k_ge_10": 0.9994,
+          "avg_risk": 0.0028,
+          "max_risk": 0.25
+        },
+        "l_diversity": [
+          {
+            "sa": "medical_condition",
+            "l_min": 4,
+            "mean_l": 5.998,
+            "pct_homogeneous": 0.0
+          }
+        ]
+      },
+      "dataset": {
+        "level": "Thấp",
+        "avg_risk": 0.0028,
+        "distribution": {
+          "Thấp": 0.9994,
+          "Trung bình": 0.0005,
+          "Cao": 0.0001
+        },
+        "n_pii_unmasked": 0,
+        "attack_method_note": "simulate_attack is a toy stochastic heuristic with per-record hit probability 1/class_size; it is not an empirical re-identification attack or evidence of attack resistance"
+      },
+      "validation": {
+        "attack_success": {
+          "Thấp": 0.0027,
+          "Trung bình": 0.172,
+          "Cao": 0.2375
+        },
+        "monotonic": true,
+        "stability": {
+          "k4-8": 0.9997,
+          "k6-12": 0.9998
+        }
+      }
+    }
+  },
+  "privacy_utility": {
+    "target_column": "medical_condition",
+    "target_classes": [
+      "Arthritis",
+      "Asthma",
+      "Cancer",
+      "Diabetes",
+      "Hypertension",
+      "Obesity"
+    ],
+    "rows_used": 20000,
+    "train_rows": 16000,
+    "test_rows": 4000,
+    "seed": 0,
+    "test_size": 0.2,
+    "feature_columns": [
+      "gender",
+      "blood_type",
+      "date_of_admission",
+      "hospital",
+      "insurance_provider",
+      "billing_amount",
+      "room_number",
+      "admission_type",
+      "discharge_date",
+      "medication",
+      "test_results"
+    ],
+    "excluded_identifier_columns": [
+      "address",
+      "age",
+      "cccd",
+      "doctor",
+      "email",
+      "name",
+      "patient_id",
+      "phone"
+    ],
+    "models": {
+      "LogisticRegression": {
+        "before": {
+          "accuracy": 0.172,
+          "precision_weighted": 0.1711125962978594,
+          "recall_weighted": 0.172,
+          "f1_weighted": 0.1701513735940025,
+          "confusion_matrix": [
+            [
+              84,
+              104,
+              130,
+              106,
+              140,
+              107
+            ],
+            [
+              82,
+              85,
+              134,
+              111,
+              132,
+              118
+            ],
+            [
+              81,
+              109,
+              125,
+              105,
+              132,
+              113
+            ],
+            [
+              80,
+              91,
+              131,
+              113,
+              157,
+              99
+            ],
+            [
+              87,
+              102,
+              111,
+              108,
+              158,
+              100
+            ],
+            [
+              72,
+              94,
+              126,
+              112,
+              138,
+              123
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5060899469760396
+        },
+        "after": {
+          "accuracy": 0.172,
+          "precision_weighted": 0.1711125962978594,
+          "recall_weighted": 0.172,
+          "f1_weighted": 0.1701513735940025,
+          "confusion_matrix": [
+            [
+              84,
+              104,
+              130,
+              106,
+              140,
+              107
+            ],
+            [
+              82,
+              85,
+              134,
+              111,
+              132,
+              118
+            ],
+            [
+              81,
+              109,
+              125,
+              105,
+              132,
+              113
+            ],
+            [
+              80,
+              91,
+              131,
+              113,
+              157,
+              99
+            ],
+            [
+              87,
+              102,
+              111,
+              108,
+              158,
+              100
+            ],
+            [
+              72,
+              94,
+              126,
+              112,
+              138,
+              123
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5060899469760396
+        },
+        "delta_after_minus_before": {
+          "accuracy": 0.0,
+          "precision_weighted": 0.0,
+          "recall_weighted": 0.0,
+          "f1_weighted": 0.0,
+          "roc_auc": 0.0
+        }
+      },
+      "RandomForest": {
+        "before": {
+          "accuracy": 0.18575,
+          "precision_weighted": 0.18555137610452108,
+          "recall_weighted": 0.18575,
+          "f1_weighted": 0.1852755114123944,
+          "confusion_matrix": [
+            [
+              93,
+              109,
+              105,
+              125,
+              139,
+              100
+            ],
+            [
+              87,
+              128,
+              100,
+              123,
+              117,
+              107
+            ],
+            [
+              91,
+              106,
+              127,
+              101,
+              111,
+              129
+            ],
+            [
+              95,
+              113,
+              100,
+              123,
+              127,
+              113
+            ],
+            [
+              103,
+              103,
+              111,
+              119,
+              131,
+              99
+            ],
+            [
+              88,
+              95,
+              97,
+              121,
+              123,
+              141
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5150837416648467
+        },
+        "after": {
+          "accuracy": 0.18575,
+          "precision_weighted": 0.18555137610452108,
+          "recall_weighted": 0.18575,
+          "f1_weighted": 0.1852755114123944,
+          "confusion_matrix": [
+            [
+              93,
+              109,
+              105,
+              125,
+              139,
+              100
+            ],
+            [
+              87,
+              128,
+              100,
+              123,
+              117,
+              107
+            ],
+            [
+              91,
+              106,
+              127,
+              101,
+              111,
+              129
+            ],
+            [
+              95,
+              113,
+              100,
+              123,
+              127,
+              113
+            ],
+            [
+              103,
+              103,
+              111,
+              119,
+              131,
+              99
+            ],
+            [
+              88,
+              95,
+              97,
+              121,
+              123,
+              141
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5150837416648467
+        },
+        "delta_after_minus_before": {
+          "accuracy": 0.0,
+          "precision_weighted": 0.0,
+          "recall_weighted": 0.0,
+          "f1_weighted": 0.0,
+          "roc_auc": 0.0
+        }
+      },
+      "XGBoost": {
+        "before": {
+          "accuracy": 0.17675,
+          "precision_weighted": 0.1759323580051086,
+          "recall_weighted": 0.17675,
+          "f1_weighted": 0.17554405405904722,
+          "confusion_matrix": [
+            [
+              115,
+              99,
+              128,
+              131,
+              103,
+              95
+            ],
+            [
+              100,
+              84,
+              125,
+              145,
+              99,
+              109
+            ],
+            [
+              105,
+              103,
+              139,
+              129,
+              91,
+              98
+            ],
+            [
+              108,
+              100,
+              126,
+              146,
+              110,
+              81
+            ],
+            [
+              113,
+              96,
+              101,
+              134,
+              127,
+              95
+            ],
+            [
+              103,
+              85,
+              112,
+              158,
+              111,
+              96
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5083228766643578
+        },
+        "after": {
+          "accuracy": 0.17675,
+          "precision_weighted": 0.1759323580051086,
+          "recall_weighted": 0.17675,
+          "f1_weighted": 0.17554405405904722,
+          "confusion_matrix": [
+            [
+              115,
+              99,
+              128,
+              131,
+              103,
+              95
+            ],
+            [
+              100,
+              84,
+              125,
+              145,
+              99,
+              109
+            ],
+            [
+              105,
+              103,
+              139,
+              129,
+              91,
+              98
+            ],
+            [
+              108,
+              100,
+              126,
+              146,
+              110,
+              81
+            ],
+            [
+              113,
+              96,
+              101,
+              134,
+              127,
+              95
+            ],
+            [
+              103,
+              85,
+              112,
+              158,
+              111,
+              96
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5083228766643578
+        },
+        "delta_after_minus_before": {
+          "accuracy": 0.0,
+          "precision_weighted": 0.0,
+          "recall_weighted": 0.0,
+          "f1_weighted": 0.0,
+          "roc_auc": 0.0
+        }
+      },
+      "LightGBM": {
+        "before": {
+          "accuracy": 0.1855,
+          "precision_weighted": 0.185441055044275,
+          "recall_weighted": 0.1855,
+          "f1_weighted": 0.18527236220737608,
+          "confusion_matrix": [
+            [
+              114,
+              104,
+              119,
+              113,
+              125,
+              96
+            ],
+            [
+              96,
+              109,
+              117,
+              100,
+              111,
+              129
+            ],
+            [
+              102,
+              98,
+              131,
+              96,
+              116,
+              122
+            ],
+            [
+              105,
+              82,
+              118,
+              137,
+              122,
+              107
+            ],
+            [
+              100,
+              118,
+              107,
+              110,
+              116,
+              115
+            ],
+            [
+              105,
+              82,
+              115,
+              128,
+              100,
+              135
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5183603044819516
+        },
+        "after": {
+          "accuracy": 0.1855,
+          "precision_weighted": 0.185441055044275,
+          "recall_weighted": 0.1855,
+          "f1_weighted": 0.18527236220737608,
+          "confusion_matrix": [
+            [
+              114,
+              104,
+              119,
+              113,
+              125,
+              96
+            ],
+            [
+              96,
+              109,
+              117,
+              100,
+              111,
+              129
+            ],
+            [
+              102,
+              98,
+              131,
+              96,
+              116,
+              122
+            ],
+            [
+              105,
+              82,
+              118,
+              137,
+              122,
+              107
+            ],
+            [
+              100,
+              118,
+              107,
+              110,
+              116,
+              115
+            ],
+            [
+              105,
+              82,
+              115,
+              128,
+              100,
+              135
+            ]
+          ],
+          "class_labels_encoded": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "roc_auc": 0.5183603044819516
+        },
+        "delta_after_minus_before": {
+          "accuracy": 0.0,
+          "precision_weighted": 0.0,
+          "recall_weighted": 0.0,
+          "f1_weighted": 0.0,
+          "roc_auc": 0.0
+        }
+      }
+    },
+    "method": "Same stratified holdout split before/after; PII/identifier columns and patient_token excluded from features; target excluded; categorical cardinality capped."
+  },
+  "ml": {
+    "before": {
+      "lr": {
+        "macro_f1_mean": 0.2842,
+        "macro_f1_std": 0.0248,
+        "auc_mean": null,
+        "auc_std": null,
+        "runs_succeeded": 3,
+        "runs_failed": 0,
+        "errors": []
+      },
+      "rf": {
+        "macro_f1_mean": 0.4223,
+        "macro_f1_std": 0.0675,
+        "auc_mean": null,
+        "auc_std": null,
+        "runs_succeeded": 3,
+        "runs_failed": 0,
+        "errors": []
+      },
+      "baseline": {
+        "macro_f1_mean": 0.1666,
+        "macro_f1_std": 0.2356,
+        "auc_mean": null,
+        "auc_std": null,
+        "runs_succeeded": 3,
+        "runs_failed": 0,
+        "errors": []
+      },
+      "_distribution": {
+        "Thấp": 1.0,
+        "Trung bình": 0.0,
+        "Cao": 0.0
+      }
+    },
+    "after": {
+      "lr": {
+        "macro_f1_mean": 0.523,
+        "macro_f1_std": 0.0956,
+        "auc_mean": null,
+        "auc_std": null,
+        "runs_succeeded": 3,
+        "runs_failed": 0,
+        "errors": []
+      },
+      "rf": {
+        "macro_f1_mean": 0.3114,
+        "macro_f1_std": 0.0185,
+        "auc_mean": null,
+        "auc_std": null,
+        "runs_succeeded": 3,
+        "runs_failed": 0,
+        "errors": []
+      },
+      "baseline": {
+        "macro_f1_mean": 0.1666,
+        "macro_f1_std": 0.2356,
+        "auc_mean": null,
+        "auc_std": null,
+        "runs_succeeded": 3,
+        "runs_failed": 0,
+        "errors": []
+      },
+      "_distribution": {
+        "Thấp": 1.0,
+        "Trung bình": 0.0,
+        "Cao": 0.0
+      }
+    }
+  },
+  "config": {
+    "qi": [
+      "age",
+      "gender"
+    ],
+    "sa": [
+      "medical_condition"
+    ],
+    "risk_age_band": 1,
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "models": [
+      "lr",
+      "rf",
+      "baseline"
+    ]
+  },
+  "times": {
+    "bronze_silver": 2.1,
+    "detection": 0.2,
+    "anonymization_utility": 4.2,
+    "risk": 0.7,
+    "privacy_utility": 17.6,
+    "ml": 7.3
+  },
+  "evaluation_protocol": {
+    "detection_ground_truth": "Column-level labels supplied from the known test-dataset schema; not manually annotated entity spans.",
+    "privacy_utility": "Same stratified train/test split before and after anonymization; identifier columns excluded from model features.",
+    "dataset": "healthcare_vn_pii.csv"
+  }
+}
