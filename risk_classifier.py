@@ -80,12 +80,22 @@ def run_experiment(scored, qi, sa, seed=0, split="group", models=None):
     for name, model in make_models(seed).items():
         if models and name not in models:
             continue
-        pipe = Pipeline([("prep", _preprocessor(X)), ("clf", model)])
-        t0 = time.time()
-        fit_args = {"clf__sample_weight": weights} if name in ("xgb", "baseline") else {}
-        pipe.fit(X.iloc[tr], y[tr], **fit_args)
-        secs = time.time() - t0
-        pred = pipe.predict(X.iloc[te])
+        try:
+            if len(np.unique(y[tr])) < 2:
+                raise ValueError("Training split contains only one risk class; this model requires at least two classes")
+            pipe = Pipeline([("prep", _preprocessor(X)), ("clf", model)])
+            t0 = time.time()
+            fit_args = {"clf__sample_weight": weights} if name in ("xgb", "baseline") else {}
+            pipe.fit(X.iloc[tr], y[tr], **fit_args)
+            secs = time.time() - t0
+            pred = pipe.predict(X.iloc[te])
+        except Exception as exc:
+            out.append({
+                "model": name, "accuracy": None, "macro_f1": None, "weighted_f1": None,
+                "roc_auc": None, "fit_seconds": None, "confusion": None,
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+            continue
         try:
             if len(np.unique(y[te])) < 2 or not set(classes).issubset(set(y[tr])):
                 raise ValueError("ROC-AUC needs every risk class in both the training and test splits")

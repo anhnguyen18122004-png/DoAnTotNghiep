@@ -39,7 +39,7 @@ def chart_risk_by_config(res, out):
 
 def chart_tradeoff(res, out):
     rows = res["anonymization"]
-    age = [r for r in rows if r["config"] == "original" or r["config"].startswith("age_band")]
+    age = [r for r in rows if r["config"] == "default" or r["config"].startswith("age_band")]
     dp = [r for r in rows if r["config"].startswith("dp_")]
     fig, ax = plt.subplots(1, 2, figsize=(10, 4))
     if age and "age" in age[0]["columns"]:
@@ -47,8 +47,12 @@ def chart_tradeoff(res, out):
         y = [r["columns"]["age"]["record_mae_norm"] * 100 for r in age]
         ax[0].plot(x, y, "o-", color=C_AFTER)
         for r, xi, yi in zip(age, x, y):
-            ax[0].annotate("Gốc" if r["config"] == "original" else r["config"].replace("age_band_", "") + " năm", (xi, yi),
+            ax[0].annotate("Mặc định (chưa gộp tuổi)" if r["config"] == "default" else r["config"].replace("age_band_", "") + " năm", (xi, yi),
                            textcoords="offset points", xytext=(6, 6), fontsize=9)
+        if all(value > 0 for value in x):
+            ax[0].set_xscale("log")
+            ticks = sorted(set(x))
+            ax[0].set_xticks(ticks, [f"{value:.3g}" for value in ticks])
         ax[0].set_xlabel("Rủi ro tái định danh trung bình (thấp hơn là tốt hơn)")
         ax[0].set_ylabel("Sai số trung bình mỗi bản ghi của tuổi (%)")
         ax[0].set_title("Gộp tuổi: rủi ro và sai số")
@@ -92,9 +96,15 @@ def chart_ml(res, out):
     w = 0.38
     for a, key, title in ((ax[0], "macro_f1", "macro-F1"), (ax[1], "auc", "AUC")):
         for k, (tag, color, label) in enumerate((("before", C_BEFORE, "Trước ẩn danh"), ("after", C_AFTER, "Sau ẩn danh"))):
-            vals = [res["ml"][tag][m][key + "_mean"] or 0 for m in models]
-            errs = [res["ml"][tag][m][key + "_std"] or 0 for m in models]
-            a.bar([i + (k - 0.5) * w for i in range(len(models))], vals, w, yerr=errs, color=color, label=label, capsize=3)
+            vals = [res["ml"][tag][m].get(key + "_mean") for m in models]
+            errs = [res["ml"][tag][m].get(key + "_std") for m in models]
+            valid = [(i + (k - 0.5) * w, value, error) for i, (value, error) in enumerate(zip(vals, errs)) if value is not None]
+            if valid:
+                a.bar([x for x, _, _ in valid], [v for _, v, _ in valid], w,
+                      yerr=[e or 0 for _, _, e in valid], color=color, label=label, capsize=3)
+            for i, value in enumerate(vals):
+                if value is None:
+                    a.text(i + (k - 0.5) * w, .03, "N/A", rotation=90, ha="center", va="bottom", fontsize=8)
         a.set_xticks(range(len(models)), models)
         a.set_title(f"{title} (trung bình ± độ lệch chuẩn)")
         a.set_ylim(0, 1)

@@ -36,12 +36,15 @@ def aggregate(runs, models):
     out = {}
     for m in models:
         vals = [next(x for x in r["results"] if x["model"] == m) for r in runs]
-        f1 = [v["macro_f1"] for v in vals]
+        valid_f1 = [v["macro_f1"] for v in vals if v.get("macro_f1") is not None]
         auc = [v["roc_auc"] for v in vals if v["roc_auc"] is not None]
         out[m] = {
-            "macro_f1_mean": round(float(np.mean(f1)), 4), "macro_f1_std": round(float(np.std(f1)), 4),
+            "macro_f1_mean": round(float(np.mean(valid_f1)), 4) if valid_f1 else None,
+            "macro_f1_std": round(float(np.std(valid_f1)), 4) if valid_f1 else None,
             "auc_mean": round(float(np.mean(auc)), 4) if auc else None,
             "auc_std": round(float(np.std(auc)), 4) if auc else None,
+            "runs_succeeded": len(valid_f1), "runs_failed": len(vals) - len(valid_f1),
+            "errors": [v["error"] for v in vals if v.get("error")],
         }
     return out
 
@@ -114,16 +117,38 @@ def to_markdown(res, overview):
          + [r["columns"][c]["ks"] for c in num_cols] + [r["columns"][c]["record_mae_norm"] for c in num_cols]
          for r in res["anonymization"]])]
     rk = res["risk"]
-    parts += [f"\n## 4. Đánh giá rủi ro (gộp tuổi {res['config']['risk_age_band']} năm khi sau ẩn danh)\n", _table(
-        ["Chỉ tiêu", "Trước", "Sau"],
-        [["Mức bộ dữ liệu", rk["before"]["dataset"]["level"], rk["after"]["dataset"]["level"]],
-         ["Rủi ro trung bình", rk["before"]["dataset"]["avg_risk"], rk["after"]["dataset"]["avg_risk"]],
-         ["Bản ghi duy nhất", f"{rk['before']['assessment']['k_anonymity']['pct_unique']:.2%}", f"{rk['after']['assessment']['k_anonymity']['pct_unique']:.2%}"],
-         ["Bản ghi mức Thấp / Trung bình / Cao",
-          " / ".join(f"{v:.2%}" for v in rk["before"]["dataset"]["distribution"].values()),
-          " / ".join(f"{v:.2%}" for v in rk["after"]["dataset"]["distribution"].values())],
-         ["Tấn công mô phỏng tăng dần theo nhãn", rk["before"]["validation"]["monotonic"], rk["after"]["validation"]["monotonic"]],
-         ["Nhãn giữ nguyên khi đổi ngưỡng", rk["before"]["validation"]["stability"], rk["after"]["validation"]["stability"]]])]
+    risk_rows = [
+        ["Mức bộ dữ liệu", rk["before"]["dataset"]["level"], rk["after"]["dataset"]["level"]],
+        ["k-anonymity tối thiểu", rk["before"]["assessment"]["k_anonymity"]["k_min"],
+         rk["after"]["assessment"]["k_anonymity"]["k_min"]],
+        ["Bản ghi thuộc lớp k ≥ 5",
+         f"{rk['before']['assessment']['k_anonymity']['pct_k_ge_5']:.2%}",
+         f"{rk['after']['assessment']['k_anonymity']['pct_k_ge_5']:.2%}"],
+        ["Rủi ro trung bình", rk["before"]["dataset"]["avg_risk"], rk["after"]["dataset"]["avg_risk"]],
+        ["Bản ghi duy nhất theo QI",
+         f"{rk['before']['assessment']['k_anonymity']['pct_unique']:.2%}",
+         f"{rk['after']['assessment']['k_anonymity']['pct_unique']:.2%}"],
+        ["Bản ghi mức Thấp / Trung bình / Cao",
+         " / ".join(f"{v:.2%}" for v in rk["before"]["dataset"]["distribution"].values()),
+         " / ".join(f"{v:.2%}" for v in rk["after"]["dataset"]["distribution"].values())],
+    ]
+    before_l = {item["sa"]: item for item in rk["before"]["assessment"]["l_diversity"]}
+    after_l = {item["sa"]: item for item in rk["after"]["assessment"]["l_diversity"]}
+    for sa_col in before_l:
+        if sa_col not in after_l:
+            continue
+        risk_rows.extend([
+            [f"l-diversity tối thiểu ({sa_col})", before_l[sa_col]["l_min"], after_l[sa_col]["l_min"]],
+            [f"l-diversity trung bình ({sa_col})", before_l[sa_col]["mean_l"], after_l[sa_col]["mean_l"]],
+            [f"Lớp đồng nhất về SA ({sa_col})",
+             f"{before_l[sa_col]['pct_homogeneous']:.2%}", f"{after_l[sa_col]['pct_homogeneous']:.2%}"],
+        ])
+    risk_rows.extend([
+        ["Tấn công mô phỏng tăng dần theo nhãn", rk["before"]["validation"]["monotonic"], rk["after"]["validation"]["monotonic"]],
+        ["Nhãn giữ nguyên khi đổi ngưỡng", rk["before"]["validation"]["stability"], rk["after"]["validation"]["stability"]],
+    ])
+    parts += [f"\n## 4. Đánh giá rủi ro (gộp tuổi {res['config']['risk_age_band']} năm khi sau ẩn danh)\n",
+              _table(["Chỉ tiêu", "Trước", "Sau"], risk_rows)]
     ml = res["ml"]
     f = lambda d, k: "-" if d[k + "_mean"] is None else f"{d[k + '_mean']:.3f} ± {d[k + '_std']:.3f}"
     parts += [f"\n## 5. Học máy dự đoán nhãn rủi ro (chia theo nhóm, {len(res['config']['seeds'])} lần chia)\n", _table(

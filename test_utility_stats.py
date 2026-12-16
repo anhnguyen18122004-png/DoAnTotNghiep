@@ -7,7 +7,7 @@ from utility_stats import column_utility, group_mean_error, ks_distance, numeric
 def test_numeric_view_converts_bands():
     s = pd.Series(["30-34", 41, "20-24", None])
     out = numeric_view(s)
-    assert out.iloc[0] == 32.5 and out.iloc[1] == 41.0 and out.iloc[2] == 22.5 and np.isnan(out.iloc[3])
+    assert out.iloc[0] == 32.0 and out.iloc[1] == 41.0 and out.iloc[2] == 22.0 and np.isnan(out.iloc[3])
 
 
 def test_ks_distance():

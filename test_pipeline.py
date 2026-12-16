@@ -28,20 +28,6 @@ def test_ingest_csv_keeps_raw(tmp_path):
     assert (batch / "manifest.json").exists() and (batch / "a.csv").exists()
 
 
-def test_ingest_sql_select_only(tmp_path):
-    url = f"sqlite:///{tmp_path / 't.db'}"
-    from sqlalchemy import create_engine, text
-    with create_engine(url).begin() as c:
-        c.execute(text("CREATE TABLE u(id INTEGER, email TEXT)"))
-        c.execute(text("INSERT INTO u VALUES (1,'a@b.com')"))
-    df, _ = ingestion.ingest_sql(url, table="u")
-    assert len(df) == 1
-    with pytest.raises(ValueError):
-        ingestion.ingest_sql(url, query="DROP TABLE u")
-    with pytest.raises(ValueError):
-        ingestion.ingest_sql(url, table="u; DROP TABLE u")
-
-
 def test_cleaning_standardizes():
     df = pd.DataFrame({
         "SĐT": ["+84912345678", "0912 345 679", "091.234.5680", "N/A"],

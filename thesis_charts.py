@@ -11,6 +11,7 @@ import numpy as np
 FIGURES = {
     "detection": "PII detection performance (Precision / Recall / F1)",
     "privacy_utility": "Privacy and utility after anonymization",
+    "privacy_utility_generalization": "Privacy–utility across generalization levels",
     "risk_distribution": "Risk distribution before and after anonymization",
     "ml_utility": "ML utility before and after anonymization",
     "confusion": "Confusion matrix",
@@ -102,6 +103,42 @@ def _privacy_utility(report, out):
                      ha="center", va="center")
         axes[1].axis("off")
     return _save(fig, out, "privacy_utility.png")
+
+
+def _privacy_utility_generalization(report, out):
+    experiment = report.get("generalization", {})
+    rows = experiment.get("rows") or report.get("anonymization", [])
+    rows = [r for r in rows if r.get("config") == "default" or r.get("config", "").startswith("age_band_")]
+    if not rows:
+        raise ValueError("Summary này không có mức generalization để vẽ privacy–utility.")
+    columns = rows[0].get("columns", {})
+    col = experiment.get("numeric_column") or next((name for name in columns if name.lower() in {"age", "age_years", "tuoi"}), None)
+    col = col or next(iter(columns), None)
+    if not col or any(col not in row.get("columns", {}) for row in rows):
+        raise ValueError("Không có cột số được đo xuyên suốt các mức generalization.")
+
+    rows.sort(key=lambda r: -1 if r["config"] == "default" else int(r["config"].rsplit("_", 1)[1]))
+    x = [r["privacy"]["avg_risk"] for r in rows]
+    y = [r["columns"][col]["record_mae_norm"] * 100 for r in rows]
+    labels = ["Default (no age band)" if r["config"] == "default" else f"{r['config'].rsplit('_', 1)[1]}-year band" for r in rows]
+
+    fig, ax = plt.subplots(figsize=(8.5, 5.2))
+    ax.plot(x, y, "o-", color="#4F81BD", linewidth=2, markersize=7)
+    for label, xi, yi in zip(labels, x, y):
+        ax.annotate(label, (xi, yi), xytext=(7, 7), textcoords="offset points", fontsize=9)
+    if all(value > 0 for value in x):
+        ax.set_xscale("log")
+        ticks = sorted(set(x))
+        ax.set_xticks(ticks, [f"{value:.3g}" for value in ticks])
+    ax.set_xlabel("Average re-identification risk (lower is better)")
+    ax.set_ylabel(f"Normalized {col} record error (%)")
+    qi_columns = experiment.get("qi_columns", [])
+    title = "Privacy-utility across age generalization levels"
+    if qi_columns:
+        title += "\nQI: " + ", ".join(qi_columns)
+    ax.set_title(title)
+    ax.grid(axis="both", alpha=0.2)
+    return _save(fig, out, "privacy_utility_generalization.png")
 
 
 def _risk_distribution(report, out):
@@ -216,6 +253,7 @@ def _confusion(report, out):
 RENDERERS = {
     "detection": _detection,
     "privacy_utility": _privacy_utility,
+    "privacy_utility_generalization": _privacy_utility_generalization,
     "risk_distribution": _risk_distribution,
     "ml_utility": _ml_utility,
     "confusion": _confusion,

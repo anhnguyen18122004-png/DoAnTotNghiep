@@ -93,9 +93,12 @@ def apply_config(silver, findings, policy_over, extra, seed):
         return silver.copy(), set()
     policy = {**DEFAULT_POLICY, **policy_over}
     anon, applied = anonymize(silver, findings, b"utility", policy=policy, seed=seed)
+    dp_applied = {item["column"] for item in applied if item["method"] == "dp"}
     for col, w in extra.get("bins", {}).items():
         anon[col] = generalize_numeric(pd.to_numeric(anon[col]), w)
     for col, e in extra.get("dp", {}).items():
+        if col in dp_applied:
+            continue
         anon[col] = laplace_perturb(pd.to_numeric(anon[col]), epsilon=e, seed=seed)
     return anon, {a["column"] for a in applied}
 

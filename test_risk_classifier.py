@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import risk_classifier
 
 from gold import _group_ids
 from risk import score_records
@@ -38,3 +39,17 @@ def test_run_experiment():
     for r in res["results"]:
         assert 0.0 <= r["macro_f1"] <= 1.0
     assert res["n_train"] + res["n_test"] == 1500
+
+
+def test_single_class_training_split_is_reported_without_aborting(monkeypatch):
+    scored = _scored()
+    train = np.flatnonzero(scored["level"].to_numpy() == 0)
+    test = np.flatnonzero(scored["level"].to_numpy() != 0)
+    assert len(train) and len(test)
+    monkeypatch.setattr(risk_classifier, "split_indices", lambda *args, **kwargs: (train, test))
+
+    result = run_experiment(scored, QI, SA, models=["lr"])
+
+    model = result["results"][0]
+    assert model["macro_f1"] is None
+    assert "only one risk class" in model["error"]

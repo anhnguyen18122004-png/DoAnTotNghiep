@@ -20,36 +20,53 @@ def numeric_view(s):
         if pd.isna(v):
             return np.nan
         m = BAND.match(str(v))
-        return (float(m.group(1)) + float(m.group(2)) + 1) / 2 if m else float(v)
+        return (float(m.group(1)) + float(m.group(2))) / 2 if m else float(v)
 
     return s.map(conv).astype(float)
 
 
 def ks_distance(a, b):
     a, b = np.sort(a.dropna().to_numpy()), np.sort(b.dropna().to_numpy())
+    if not len(a) or not len(b):
+        return 0.0 if not len(a) and not len(b) else 1.0
     grid = np.concatenate([a, b])
     return float(np.max(np.abs(np.searchsorted(a, grid, side="right") / len(a) - np.searchsorted(b, grid, side="right") / len(b))))
 
 
 def rel_err(x, y):
-    return abs(y - x) / abs(x) if x else 0.0
+    if pd.isna(x) or pd.isna(y):
+        return 0.0 if pd.isna(x) and pd.isna(y) else 1.0
+    return abs(y - x) / abs(x) if x else (0.0 if y == 0 else 1.0)
 
 
 def column_utility(orig, anon):
     o, a = numeric_view(orig), numeric_view(anon)
-    rng = float(o.max() - o.min()) or 1.0
+    valid = o.notna() & a.notna()
+    rng = float(o.max() - o.min())
+    rng = rng if np.isfinite(rng) and rng > 0 else 1.0
+    mean_o, mean_a = o.mean(), a.mean()
+    std_o, std_a = o.std(), a.std()
     return {
-        "mean_rel_err": round(rel_err(o.mean(), a.mean()), 4),
-        "std_rel_err": round(rel_err(o.std(), a.std()), 4),
+        "mean_rel_err": round(rel_err(mean_o, mean_a), 4),
+        "std_rel_err": round(rel_err(std_o, std_a), 4),
         "ks": round(ks_distance(o, a), 4),
-        "record_mae_norm": round(float((o - a).abs().mean() / rng), 4),
+        "record_mae_norm": round(float((o[valid] - a[valid]).abs().mean() / rng), 4) if valid.any() else 0.0,
+        "rows_compared": int(valid.sum()),
+        "missing_rate_before": round(float(o.isna().mean()), 4) if len(o) else 0.0,
+        "missing_rate_after": round(float(a.isna().mean()), 4) if len(a) else 0.0,
     }
 
 
 def group_mean_error(orig, anon, value, by):
     g_o = numeric_view(orig[value]).groupby(orig[by]).mean()
     g_a = numeric_view(anon[value]).groupby(anon[by]).mean()
-    return round(float(((g_a - g_o).abs() / g_o.abs()).mean()), 4)
+    aligned = pd.concat([g_o.rename("before"), g_a.rename("after")], axis=1).dropna()
+    if aligned.empty:
+        return 0.0
+    denom = aligned["before"].abs().replace(0, np.nan)
+    errors = (aligned["after"] - aligned["before"]).abs().div(denom)
+    errors = errors.where(denom.notna(), (aligned["after"] - aligned["before"]).abs().where(aligned["after"] != 0, 0.0))
+    return round(float(errors.mean()), 4)
 
 
 def run(silver, findings, numeric_cols, groups, qi, sa, age_bands=(5, 10, 20), epsilons=(100.0, 10.0, 1.0),

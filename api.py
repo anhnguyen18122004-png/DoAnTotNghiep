@@ -1,5 +1,6 @@
 """FastAPI upload interface for the PII processing pipeline."""
 import json
+import base64
 import os
 import re
 import secrets
@@ -19,10 +20,11 @@ from config import GOLD, OUTPUT, SILVER
 from detection import detect, load_ner
 from detection_eval import evaluate as evaluate_detection
 from evaluation import evaluate, save_gold
-from ingestion import ingest_file, ingest_sql, read_tabular_file
+from gold import assess
+from ingestion import ingest_file, read_tabular_file
 from ml_experiment import run_privacy_utility_experiment
 from thesis_charts import FIGURES, make_selected as make_thesis_charts
-from schema_scan import scan_sql_schema
+from upload_summary import build_upload_summary
 
 app = FastAPI(title="PII Anonymization Pipeline", version="1.1.0")
 from api_risk import router as risk_router
@@ -64,6 +66,7 @@ button:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.04);b
 <label>Sensitive attributes (optional)<div id="sensitive-picker" class="column-picker"><span class="column-empty">Upload a file to see columns</span></div></label>
 <label class="full">Patient ID source column (optional)<select name="patient_id_column" id="patient-id-column" disabled><option value="">Choose a column (optional)</option></select></label>
 <label class="full">Privacy-utility target (optional)<select name="utility_target" id="utility-target" disabled><option value="">Choose a column (optional)</option></select></label>
+<label class="full">PII ground-truth labels (optional, column:type; comma-separated)<input type="text" name="pii_truth" placeholder="name:PERSON, phone:PHONE"></label>
 <button id="submit" class="full">Xử lý tệp</button></form>
 <section id="result" aria-live="polite"></section>
 <section id="thesis-chart-panel" hidden><h2>Ch&#7885;n h&#236;nh v&#7869; cho b&#225;o c&#225;o</h2>
@@ -73,6 +76,7 @@ button:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.04);b
 <label class="chart-choice full">Nh&#227;n chu&#7849;n (t&#249;y ch&#7885;n cho bi&#7875;u &#273;&#7891; ph&#225;t hi&#7879;n): <input type="text" id="chart-truth" placeholder="name:PERSON, phone:PHONE"></label>
 <label class="chart-choice"><input type="checkbox" name="figure" value="detection"> Hi&#7879;u qu&#7843; ph&#225;t hi&#7879;n PII (Precision / Recall / F1)</label>
 <label class="chart-choice"><input type="checkbox" name="figure" value="privacy_utility"> Privacy&#8211;utility khi &#7849;n danh</label>
+<label class="chart-choice"><input type="checkbox" name="figure" value="privacy_utility_generalization"> Privacy&#8211;utility theo m&#7913;c g&#7897;p tu&#7893;i</label>
 <label class="chart-choice"><input type="checkbox" name="figure" value="risk_distribution"> Ph&#226;n b&#7889; r&#7911;i ro tr&#432;&#7899;c / sau &#7849;n danh</label>
 <label class="chart-choice"><input type="checkbox" name="figure" value="ml_utility"> Utility c&#7911;a ML tr&#432;&#7899;c / sau &#7849;n danh</label>
 <label class="chart-choice"><input type="checkbox" name="figure" value="confusion"> Confusion matrix</label>
@@ -91,7 +95,7 @@ try{const upload=new FormData();upload.append('file',file);const response=await 
 renderColumns(qi,columns,'qi_option');renderColumns(sensitive,columns,'sensitive_option');fillSelect(utilityTarget,columns,'Choose a column (optional)');fillSelect(patientIdColumn,columns,'Choose a column (optional)');
 }catch(err){fillSelect(utilityTarget,[],'Could not load columns');fillSelect(patientIdColumn,[],'Could not load columns');result.replaceChildren(el('p',err.message,'error'));}});
 form.addEventListener('submit',async e=>{e.preventDefault();activeBatchId=null;document.querySelector('#thesis-chart-panel').hidden=true;result.replaceChildren(el('p','Đang xử lý...'));button.disabled=true;
-try{const fd=new FormData(form);fd.set('quasi_identifiers',JSON.stringify([...form.querySelectorAll('#quasi-picker input:checked')].map(x=>x.value)));fd.set('sensitive_attributes',JSON.stringify([...form.querySelectorAll('#sensitive-picker input:checked')].map(x=>x.value)));const r=await fetch('/api/process',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Không xử lý được tệp');activeBatchId=d.batch_id;document.querySelector('#chart-batch-id').value=d.batch_id;document.querySelector('#thesis-chart-panel').hidden=false;
+try{const fd=new FormData(form);fd.set('quasi_identifiers',JSON.stringify([...form.querySelectorAll('#quasi-picker input:checked')].map(x=>x.value)));fd.set('sensitive_attributes',JSON.stringify([...form.querySelectorAll('#sensitive-picker input:checked')].map(x=>x.value)));const r=await fetch('/api/process',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Không xử lý được tệp');activeBatchId=d.batch_id;document.querySelector('#chart-batch-id').value=d.batch_id;document.querySelector('#chart-truth').value=String(fd.get('pii_truth')||'');document.querySelector('#thesis-chart-panel').hidden=false;
 const box=el('div');box.append(el('h2','Kết quả xử lý','success'));box.append(el('p',`Batch ${d.batch_id}: ${d.rows_in} dòng đầu vào, ${d.rows_out} dòng sau làm sạch; đã loại ${d.duplicates_removed} dòng trùng.`));
 const before=d.evaluation.privacy_before, after=d.evaluation.privacy_after;
 const settings=el('div',undefined,'settings-summary'),config=d.configuration||{};settings.append(el('h3','Thiết lập đã chọn'));
@@ -121,7 +125,7 @@ if(!selected.length){chartOutput.replaceChildren(el('p','Select at least one fig
 const submit=chartForm.querySelector('button');submit.disabled=true;chartOutput.replaceChildren(el('p','Generating figures...'));
 try{const fd=new FormData();selected.forEach(name=>fd.append('selected',name));fd.append('batch_id',activeBatchId);fd.append('truth',document.querySelector('#chart-truth').value);fd.append('utility_target',utilityTarget.value);const response=await fetch('/api/charts',{method:'POST',body:fd}),data=await response.json();if(!response.ok)throw new Error(data.detail||'Could not generate figures.');
 const content=document.createElement('div');content.style.cssText='display:grid;grid-template-columns:minmax(0,1fr);gap:18px';
-for(const chart of data.charts){const figure=document.createElement('figure'),img=document.createElement('img'),caption=el('figcaption',chart.title);img.src=`${chart.url}?v=${Date.now()}`;img.alt=chart.title;img.style.cssText='display:block;width:100%;height:auto;border:1px solid #e1e8f0;border-radius:8px;background:#fff';img.onerror=()=>figure.replaceChildren(el('p',`Could not load chart image: ${chart.title}`,'error'));figure.append(img,caption);content.append(figure)}
+for(const chart of data.charts){const figure=document.createElement('figure'),img=document.createElement('img'),caption=el('figcaption',chart.title);img.src=chart.data_url||`${chart.url}?v=${Date.now()}`;img.alt=chart.title;img.style.cssText='display:block;width:100%;height:auto;border:1px solid #e1e8f0;border-radius:8px;background:#fff';img.onerror=()=>figure.replaceChildren(el('p',`Could not load chart image: ${chart.title}`,'error'));figure.append(img,caption);content.append(figure)}
 const messages=(data.unavailable||[]).map(item=>el('p',`${item.title}: ${item.reason}`,'muted'));if(!data.charts?.length&&!messages.length)messages.push(el('p','No chart was generated. Check the selected chart requirements and try again.','muted'));chartOutput.replaceChildren(...messages,...(data.charts.length?[content]:[]));
 }catch(err){chartOutput.replaceChildren(el('p',err.message,'error'))}finally{submit.disabled=false}});
 </script></body></html>"""
@@ -138,31 +142,18 @@ def _split_columns(value: str) -> list[str] | None:
 
 
 def _run_pipeline(path: Path, use_ner: bool, quasi_identifiers: str = "",
-                  sensitive_attributes: str = "", utility_target: str = "",
-                  patient_id_column: str = "") -> dict:
+                  sensitive_attributes: str = "", utility_target: str = "", pii_truth: str = "",
+                  patient_id_column: str = "", source_name: str = "") -> dict:
     raw, batch_dir = ingest_file(str(path))
     return _process_ingested(raw, batch_dir, use_ner, quasi_identifiers,
-                             sensitive_attributes, utility_target,
-                             patient_id_column=patient_id_column)
-
-
-def _run_sql_pipeline(db_url: str, table: str, query: str, use_ner: bool,
-                      quasi_identifiers: str = "", sensitive_attributes: str = "",
-                      utility_target: str = "", patient_id_column: str = "") -> dict:
-    if bool(table.strip()) == bool(query.strip()):
-        raise ValueError("Cần truyền đúng một trong table hoặc query")
-    schema_report = scan_sql_schema(db_url)
-    raw, batch_dir = ingest_sql(db_url, table=table.strip() or None,
-                                query=query.strip() or None)
-    return _process_ingested(raw, batch_dir, use_ner, quasi_identifiers,
-                             sensitive_attributes, utility_target, schema_report,
-                             patient_id_column=patient_id_column)
+                             sensitive_attributes, utility_target, pii_truth,
+                             patient_id_column=patient_id_column, source_name=source_name)
 
 
 def _process_ingested(raw, batch_dir, use_ner: bool, quasi_identifiers: str = "",
                       sensitive_attributes: str = "", utility_target: str = "",
-                      schema_report: dict | None = None,
-                      patient_id_column: str = "") -> dict:
+                      pii_truth: str = "",
+                      patient_id_column: str = "", source_name: str = "") -> dict:
     silver, cleaning_report = clean_and_standardize(raw)
     save_silver(silver, cleaning_report, batch_dir)
     findings = detect(silver, load_ner() if use_ner else None)
@@ -185,6 +176,64 @@ def _process_ingested(raw, batch_dir, use_ner: bool, quasi_identifiers: str = ""
     remaining_findings = [f for f in detect(anonymized, None) if f["column"] not in transformed]
     evaluation = evaluate(silver, anonymized, findings, remaining_findings,
                           _split_columns(quasi_identifiers), _split_columns(sensitive_attributes))
+    qi = evaluation["privacy_before"]["quasi_identifier_columns"]
+    sa = evaluation["privacy_before"]["sensitive_attribute_columns"]
+    truth_labels = []
+    for item in pii_truth.split(","):
+        if ":" not in item:
+            continue
+        column, kind = item.split(":", 1)
+        if column.strip() and kind.strip():
+            truth_labels.append((column.strip(), kind.strip().upper()))
+    if truth_labels:
+        unknown_truth = [column for column, _ in truth_labels if column not in silver.columns]
+        if unknown_truth:
+            raise ValueError(f"Ground-truth columns not found: {', '.join(unknown_truth)}")
+        evaluation["pii_detection_metrics"] = evaluate_detection(findings, truth_labels)
+
+    if qi:
+        evaluation["risk_k_l_analysis"] = {
+            tag: {
+                "k_anonymity": assess(frame, qi, sa, findings, cleaning_report,
+                                       {item["column"] for item in applied})["k_anonymity"],
+                "l_diversity": assess(frame, qi, sa, findings, cleaning_report,
+                                      {item["column"] for item in applied})["l_diversity"],
+            }
+            for tag, frame in (("before", silver), ("after", anonymized))
+        }
+
+        age_columns = [item["column"] for item in findings
+                       if item.get("type") == "AGE" and item.get("column") in qi
+                       and pd.api.types.is_numeric_dtype(silver[item["column"]])]
+        if age_columns:
+            from utility_stats import run as run_utility_stats
+
+            age_column = age_columns[0]
+            experiment = run_utility_stats(
+                silver, findings, [age_column], [], qi, sa,
+                age_bands=(5, 10, 20), epsilons=(), bins={}, dp_cols=(), seed=0,
+            )
+            evaluation["privacy_utility_generalization"] = {
+                "numeric_column": age_column,
+                "qi_columns": qi,
+                "sensitive_columns": sa,
+                "rows": experiment["rows"],
+            }
+    if qi:
+        from risk import score_records
+
+        level_names = {0: "Thấp", 1: "Trung bình", 2: "Cao"}
+        evaluation["record_risk_distribution"] = {}
+        for tag, frame in (("before", silver), ("after", anonymized)):
+            scored = score_records(frame, qi, sa)
+            counts = scored["level"].value_counts()
+            evaluation["record_risk_distribution"][tag] = {
+                level_names[level]: {
+                    "count": int(counts.get(level, 0)),
+                    "rate": float(counts.get(level, 0) / len(scored)) if len(scored) else 0.0,
+                }
+                for level in level_names
+            }
     ml_excluded = {f["column"] for f in findings}
     if patient_id_column:
         ml_excluded.add(patient_id_column)
@@ -200,14 +249,14 @@ def _process_ingested(raw, batch_dir, use_ner: bool, quasi_identifiers: str = ""
     output_dir = OUTPUT / batch_dir.name
     output_dir.mkdir(parents=True, exist_ok=False)
     anonymized.to_csv(output_dir / "anonymized.csv", index=False, encoding="utf-8-sig")
-    artifacts = {"batch_id": batch_dir.name, "detection": findings,
+    manifest = json.loads((batch_dir / "manifest.json").read_text(encoding="utf-8"))
+    artifacts = {"batch_id": batch_dir.name, "source_file": source_name,
+                 "source_sha256": manifest.get("sha256"),
+                 "detection": findings,
                  "anonymization": applied, "cleaning": cleaning_report, "evaluation": evaluation}
-    if schema_report is not None:
-        artifacts["database_schema"] = schema_report
-        (output_dir / "schema_scan.json").write_text(
-            json.dumps(schema_report, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
     (output_dir / "report.json").write_text(json.dumps(artifacts, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+    summary_md = build_upload_summary(artifacts)
+    (output_dir / "summary.md").write_text(summary_md, encoding="utf-8")
     (output_dir / "detection.json").write_text(json.dumps(findings, ensure_ascii=False, indent=2), encoding="utf-8")
     (output_dir / "anonymization.json").write_text(json.dumps(applied, ensure_ascii=False, indent=2), encoding="utf-8")
     (output_dir / "evaluation.json").write_text(json.dumps(evaluation, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
@@ -216,13 +265,14 @@ def _process_ingested(raw, batch_dir, use_ner: bool, quasi_identifiers: str = ""
     return {
         "batch_id": batch_dir.name, "rows_in": len(raw), "rows_out": len(anonymized),
         "duplicates_removed": cleaning_report["duplicates_removed"], "findings": findings,
+        "source_file": source_name, "source_sha256": manifest.get("sha256"),
         "evaluation": evaluation, "ml_privacy_utility": ml_report,
-        "database_schema": schema_report,
         "configuration": {
             "use_ner": use_ner,
             "quasi_identifiers": _split_columns(quasi_identifiers) or [],
             "sensitive_attributes": _split_columns(sensitive_attributes) or [],
             "utility_target": utility_target or None,
+            "pii_ground_truth": truth_labels,
             "patient_id_column": patient_id_column or None,
         },
         "patient_token": {"column": "patient_token", "source_column": patient_id_column} if patient_id_column else None,
@@ -235,10 +285,10 @@ def _process_ingested(raw, batch_dir, use_ner: bool, quasi_identifiers: str = ""
         "downloads": {
             "CSV đã ẩn danh": f"/download/{batch_dir.name}/anonymized.csv",
             "Báo cáo tổng hợp JSON": f"/download/{batch_dir.name}/report.json",
+            "Báo cáo đầy đủ Markdown": f"/download/{batch_dir.name}/summary.md",
             "Kết quả phát hiện JSON": f"/download/{batch_dir.name}/detection.json",
             "Kết quả ẩn danh hóa JSON": f"/download/{batch_dir.name}/anonymization.json",
             "Báo cáo Evaluation JSON": f"/download/{batch_dir.name}/evaluation.json",
-            **({"Quét schema SQL JSON": f"/download/{batch_dir.name}/schema_scan.json"} if schema_report is not None else {}),
             **({"Báo cáo ML privacy–utility JSON": f"/download/{batch_dir.name}/ml_experiment.json"} if ml_report is not None else {}),
             "Gold Layer Parquet": f"/download/{batch_dir.name}/gold.parquet",
         },
@@ -291,7 +341,8 @@ async def upload_columns(file: UploadFile = File(...)):
 @app.post("/api/process")
 async def process_upload(file: UploadFile = File(...), use_ner: bool = Form(False),
                         quasi_identifiers: str = Form(""), sensitive_attributes: str = Form(""),
-                        utility_target: str = Form(""), patient_id_column: str = Form("")):
+                        utility_target: str = Form(""), pii_truth: str = Form(""),
+                        patient_id_column: str = Form("")):
     filename = (file.filename or "upload").replace("\\", "/").split("/")[-1]
     suffix = Path(filename).suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
@@ -309,7 +360,10 @@ async def process_upload(file: UploadFile = File(...), use_ner: bool = Form(Fals
                     dst.write(chunk)
             if size == 0:
                 raise HTTPException(400, "Tệp tải lên đang trống.")
-            return await run_in_threadpool(_run_pipeline, source, use_ner, quasi_identifiers, sensitive_attributes, utility_target, patient_id_column)
+            return await run_in_threadpool(
+                _run_pipeline, source, use_ner, quasi_identifiers, sensitive_attributes,
+                utility_target, pii_truth, patient_id_column, filename,
+            )
     except HTTPException:
         raise
     except ValueError as exc:
@@ -318,33 +372,6 @@ async def process_upload(file: UploadFile = File(...), use_ner: bool = Form(Fals
         raise HTTPException(500, f"Pipeline gặp lỗi: {type(exc).__name__}: {exc}") from exc
     finally:
         await file.close()
-
-
-@app.post("/api/sql/scan")
-async def scan_database(db_url: str = Form(...), schema: str = Form("")):
-    """Inspect table/column metadata only; no table rows are read or persisted."""
-    try:
-        return await run_in_threadpool(scan_sql_schema, db_url, schema.strip() or None)
-    except Exception as exc:
-        raise HTTPException(400, f"Không quét được schema: {type(exc).__name__}: {exc}") from exc
-
-
-@app.post("/api/sql/process")
-async def process_database(db_url: str = Form(...), table: str = Form(""),
-                           query: str = Form(""), use_ner: bool = Form(False),
-                           quasi_identifiers: str = Form(""),
-                           sensitive_attributes: str = Form(""),
-                           utility_target: str = Form(""), patient_id_column: str = Form("")):
-    """Read one SQL table/query and run the same Bronze-to-ML backend as file input."""
-    try:
-        return await run_in_threadpool(
-            _run_sql_pipeline, db_url, table, query, use_ner,
-            quasi_identifiers, sensitive_attributes, utility_target, patient_id_column,
-        )
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(500, f"Pipeline SQL gặp lỗi: {type(exc).__name__}: {exc}") from exc
 
 
 def _chart_data_for_upload(batch_id: str, truth: str, selected: list[str], utility_target: str = ""):
@@ -357,7 +384,13 @@ def _chart_data_for_upload(batch_id: str, truth: str, selected: list[str], utili
         raise HTTPException(404, "Could not find results for the uploaded file. Upload and process it first.")
     artifacts = json.loads(report_path.read_text(encoding="utf-8"))
     evaluation = artifacts["evaluation"]
-    result = {}
+    result = {"_source": {
+        "batch_id": batch_id,
+        "source_file": artifacts.get("source_file"),
+        "source_sha256": artifacts.get("source_sha256"),
+        "qi_columns": evaluation.get("privacy_before", {}).get("quasi_identifier_columns", []),
+        "sensitive_columns": evaluation.get("privacy_before", {}).get("sensitive_attribute_columns", []),
+    }}
     unavailable = []
 
     if "detection" in selected:
@@ -368,8 +401,15 @@ def _chart_data_for_upload(batch_id: str, truth: str, selected: list[str], utili
             column, kind = item.split(":", 1)
             if column.strip() and kind.strip():
                 labels.append((column.strip(), kind.strip().upper()))
-        if not labels:
-            unavailable.append({"name": "detection", "reason": "Enter ground-truth labels such as name:PERSON, phone:PHONE to calculate Precision, Recall and F1."})
+        if not labels and evaluation.get("pii_detection_metrics"):
+            measured = evaluation["pii_detection_metrics"]
+            scores = measured["micro"]
+            result["detection"] = {"Upload detector": {
+                "precision": scores["precision"], "recall": scores["recall"], "f1": scores["f1"],
+                "fp": len(measured["false_positives"]), "fn": len(measured["false_negatives"]),
+            }}
+        elif not labels:
+            unavailable.append({"name": "detection", "reason": "Enter column-level ground-truth labels during upload or here to calculate Precision, Recall and F1."})
         else:
             source = pd.read_parquet(silver_path)
             detector_sets = {"Regex": detect(source, None)}
@@ -399,6 +439,40 @@ def _chart_data_for_upload(batch_id: str, truth: str, selected: list[str], utili
                 "before": {"risk_score": float(before), "utility_distortion_pct": 0.0},
                 "after": {"risk_score": float(after), "utility_distortion_pct": distortion},
             }
+
+    if "privacy_utility_generalization" in selected and evaluation.get("privacy_utility_generalization"):
+        result["generalization"] = evaluation["privacy_utility_generalization"]
+
+    if "privacy_utility_generalization" in selected and not evaluation.get("privacy_utility_generalization"):
+        qi = evaluation.get("privacy_before", {}).get("quasi_identifier_columns", [])
+        sa = evaluation.get("privacy_before", {}).get("sensitive_attribute_columns", [])
+        silver = pd.read_parquet(silver_path)
+        age_columns = [
+            item["column"] for item in artifacts.get("detection", [])
+            if item.get("type") == "AGE" and item.get("column") in qi
+            and pd.api.types.is_numeric_dtype(silver[item["column"]])
+        ]
+        if not qi:
+            unavailable.append({"name": "privacy_utility_generalization", "reason": "Choose quasi-identifiers when uploading to calculate privacy changes across generalization levels."})
+        elif not age_columns:
+            unavailable.append({"name": "privacy_utility_generalization", "reason": "Choose a numeric age column as a quasi-identifier to calculate the 5, 10 and 20-year generalization curve."})
+        else:
+            from utility_stats import run as run_utility_stats
+
+            age_column = age_columns[0]
+            try:
+                experiment = run_utility_stats(
+                    silver, artifacts.get("detection", []), [age_column], [], qi, sa,
+                    age_bands=(5, 10, 20), epsilons=(), bins={}, dp_cols=(), seed=0,
+                )
+                result["generalization"] = {
+                    "numeric_column": age_column,
+                    "qi_columns": qi,
+                    "sensitive_columns": sa,
+                    "rows": experiment["rows"],
+                }
+            except (KeyError, TypeError, ValueError) as exc:
+                unavailable.append({"name": "privacy_utility_generalization", "reason": f"Could not calculate generalization curve: {exc}"})
 
     if "risk_distribution" in selected or "confusion" in selected:
         from risk import score_records
@@ -468,29 +542,36 @@ async def generate_selected_charts(batch_id: str = Form(...), selected: list[str
         report, unavailable = await run_in_threadpool(
             _chart_data_for_upload, batch_id, truth, selected, utility_target
         )
-        chart_dir = OUTPUT / "thesis_charts" / batch_id
         unavailable_names = {item["name"] for item in unavailable}
         renderable = [name for name in selected if name not in unavailable_names]
-        paths, chart_unavailable = await run_in_threadpool(make_thesis_charts, report, chart_dir, renderable)
-        unavailable.extend(chart_unavailable)
-        chart_names = {
-            "detection_performance": "detection",
-            "privacy_utility": "privacy_utility",
-            "risk_distribution": "risk_distribution",
-            "ml_utility": "ml_utility",
-            "confusion_matrix": "confusion",
-        }
+        with tempfile.TemporaryDirectory(prefix=f"charts_{batch_id}_") as temp_dir:
+            paths, chart_unavailable = await run_in_threadpool(
+                make_thesis_charts, report, Path(temp_dir), renderable
+            )
+            unavailable.extend(chart_unavailable)
+            chart_names = {
+                "detection_performance": "detection",
+                "privacy_utility": "privacy_utility",
+                "privacy_utility_generalization": "privacy_utility_generalization",
+                "risk_distribution": "risk_distribution",
+                "ml_utility": "ml_utility",
+                "confusion_matrix": "confusion",
+            }
+            charts = [{
+                "filename": path.name,
+                "title": (f"{FIGURES[chart_names[path.stem]]} — {report['_source'].get('source_file') or 'upload'} "
+                          f"(batch {batch_id}; QI: {', '.join(report['_source'].get('qi_columns', [])) or 'none'})"),
+                "data_url": "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii"),
+            } for path in paths if path.stem in chart_names]
         return {
-            "charts": [
-                {"filename": path.name, "title": FIGURES[chart_names[path.stem]],
-                 "url": f"/thesis-charts/{batch_id}/{path.name}"}
-                for path in paths if path.stem in chart_names
-            ],
+            "charts": charts,
             "unavailable": [
                 {"name": item["name"], "title": FIGURES[item["name"]], "reason": item["reason"]}
                 for item in unavailable
             ],
             "batch_id": batch_id,
+            "source_file": report["_source"].get("source_file"),
+            "source_sha256": report["_source"].get("source_sha256"),
         }
     except HTTPException:
         raise
@@ -498,25 +579,57 @@ async def generate_selected_charts(batch_id: str = Form(...), selected: list[str
         raise HTTPException(500, f"Could not generate selected figures: {type(exc).__name__}: {exc}") from exc
 
 
-@app.get("/thesis-charts/{folder}/{filename}")
-def thesis_chart_image(folder: str, filename: str):
-    if not re.fullmatch(r"\d{8}_\d{6}(?:_\d{6})?", folder):
-        raise HTTPException(404, "Chart not found.")
-    allowed = {"detection_performance.png", "privacy_utility.png",
-               "risk_distribution.png", "ml_utility.png", "confusion_matrix.png"}
-    if filename not in allowed:
-        raise HTTPException(404, "Chart not found.")
-    path = OUTPUT / "thesis_charts" / folder / filename
-    if not path.is_file():
-        raise HTTPException(404, "Chart not found.")
-    return FileResponse(path, media_type="image/png", filename=filename)
+@app.post("/api/summary/charts")
+async def generate_summary_charts(summary_name: str = Form(...), selected: list[str] = Form(...)):
+    """Render figures directly from run_all's summary.json without keeping image files."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", summary_name) or summary_name in {".", ".."}:
+        raise HTTPException(400, "Invalid summary name.")
+    unknown = sorted(set(selected) - set(FIGURES))
+    if unknown:
+        raise HTTPException(400, f"Unknown chart selection: {', '.join(unknown)}")
+    summary_path = GOLD / summary_name / "summary" / "summary.json"
+    if not summary_path.is_file():
+        summary_path = Path(__file__).resolve().parent / "reports" / summary_name / "summary" / "summary.json"
+    if not summary_path.is_file():
+        raise HTTPException(404, "Could not find summary.json for this dataset.")
+    try:
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory(prefix="summary_charts_") as temp_dir:
+            paths, unavailable = await run_in_threadpool(
+                make_thesis_charts, summary, Path(temp_dir), selected
+            )
+            charts = []
+            for path in paths:
+                image_bytes = path.read_bytes()
+                chart_id = path.stem
+                chart_name = next((key for key in FIGURES if key == chart_id or
+                                   (key == "detection" and chart_id == "detection_performance") or
+                                   (key == "confusion" and chart_id == "confusion_matrix")), None)
+                charts.append({
+                    "filename": path.name,
+                    "title": FIGURES.get(chart_name, path.stem),
+                    "data_url": "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii"),
+                })
+        return {
+            "charts": charts,
+            "unavailable": [
+                {"name": item["name"], "title": FIGURES[item["name"]], "reason": item["reason"]}
+                for item in unavailable
+            ],
+            "summary_name": summary_name,
+            "source": "summary.json",
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(500, f"Could not render summary charts: {type(exc).__name__}: {exc}") from exc
 
 
 @app.get("/download/{batch_id}/{name}")
 def download(batch_id: str, name: str):
     if not re.fullmatch(r"\d{8}_\d{6}(?:_\d{6})?", batch_id):
         raise HTTPException(404, "Không tìm thấy kết quả.")
-    allowed = {"anonymized.csv", "report.json", "detection.json", "anonymization.json", "evaluation.json", "ml_experiment.json", "schema_scan.json", "gold.parquet"}
+    allowed = {"anonymized.csv", "report.json", "summary.md", "detection.json", "anonymization.json", "evaluation.json", "ml_experiment.json", "gold.parquet"}
     if name not in allowed:
         raise HTTPException(404, "Không tìm thấy kết quả.")
     root = GOLD if name == "gold.parquet" else OUTPUT
